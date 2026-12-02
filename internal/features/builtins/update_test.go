@@ -273,3 +273,44 @@ func responseWithBytes(body []byte) *http.Response {
 		Body:       io.NopCloser(bytes.NewReader(body)),
 	}
 }
+
+func TestUpdateReplacesLocalVersionWithLatestRelease(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows removal is deferred to a detached helper")
+	}
+	home := t.TempDir()
+	dataBase := filepath.Join(home, "data")
+	dataRoot := filepath.Join(dataBase, "my-toolbox")
+	localVersion := "0.1.1-local.20261130173128"
+	versionRoot := filepath.Join(dataRoot, "versions", localVersion)
+	wrapper := filepath.Join(home, ".local", "bin", "tb")
+	marker := filepath.Join(home, "installed")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", dataBase)
+	for path, content := range map[string]string{
+		filepath.Join(versionRoot, "tb"):       "local executable",
+		filepath.Join(dataRoot, "current.txt"): localVersion + "\n",
+		wrapper:                                linuxToolboxWrapper,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	installer := fmt.Sprintf("#!/bin/sh\nset -eu\n[ ! -e %q ]\n[ ! -e %q ]\nprintf installed > %q\n", versionRoot, wrapper, marker)
+	builtins := NewToolboxBuiltins(versionRoot, "linux-amd64", localVersion, io.Discard)
+	builtins.client = &http.Client{Transport: roundTripFunction(func(request *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(request.URL.Path, "/releases/latest") {
+			return responseWithBody(`{"tag_name":"v0.1.2"}`), nil
+		}
+		return responseWithBody(installer), nil
+	})}
+	if err := builtins.update(); err != nil {
+		t.Fatal(err)
+	}
+	if content, err := os.ReadFile(marker); err != nil || string(content) != "installed" {
+		t.Fatalf("installer marker = %q, %v", content, err)
+	}
+}

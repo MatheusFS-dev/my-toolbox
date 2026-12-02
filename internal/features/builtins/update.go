@@ -40,15 +40,18 @@ func (builtins *ToolboxBuiltins) update() error {
 		return fmt.Errorf("latest toolbox release is missing tag_name")
 	}
 	latest := strings.TrimPrefix(release.TagName, "v")
-	comparison, err := compareVersions(latest, builtins.version)
-	if err != nil {
-		return err
-	}
-	if comparison == 0 {
-		return builtins.info(fmt.Sprintf("Toolbox %s is already current.", latest))
-	}
-	if comparison < 0 {
-		return fmt.Errorf("latest release %s is older than installed version %s", latest, builtins.version)
+	localInstall := strings.Contains(builtins.version, "-local.")
+	if !localInstall {
+		comparison, err := compareVersions(latest, builtins.version)
+		if err != nil {
+			return err
+		}
+		if comparison == 0 {
+			return builtins.info(fmt.Sprintf("Toolbox %s is already current.", latest))
+		}
+		if comparison < 0 {
+			return fmt.Errorf("latest release %s is older than installed version %s", latest, builtins.version)
+		}
 	}
 
 	installerURL := toolboxLinuxInstallerURL
@@ -65,6 +68,19 @@ func (builtins *ToolboxBuiltins) update() error {
 	}
 	installerPath, err := writeTemporaryInstaller(installer, extension)
 	if err != nil {
+		return err
+	}
+	if localInstall {
+		// Local builds are replaced by a clean uninstall followed by a fresh
+		// release install. On Windows the detached helper owns the installer file.
+		if err := builtins.info(fmt.Sprintf("Replacing local version %s with release %s.", builtins.version, latest)); err != nil {
+			os.Remove(installerPath)
+			return err
+		}
+		_, err := builtins.remove(installerPath)
+		if err != nil || builtins.platform != "windows-amd64" {
+			os.Remove(installerPath)
+		}
 		return err
 	}
 	defer os.Remove(installerPath)
