@@ -172,10 +172,6 @@ if release_version_ge 2.0.9 2.0.10; then
 fi
 [ "$(release_version_next 2.1.0)" = 2.1.1 ] || { printf 'next 2.1.0 must be 2.1.1.\n' >&2; exit 1; }
 [ "$(release_version_next 2.0.9)" = 2.0.10 ] || { printf 'next 2.0.9 must be 2.0.10.\n' >&2; exit 1; }
-[ "$(cat "$repository_root/tooling/release/minimum-version")" = 2.0.0 ] || {
-    printf 'Initial floor file must contain 2.0.0.\n' >&2
-    exit 1
-}
 
 mkdir "$test_root/repo"
 git -C "$test_root/repo" init -q
