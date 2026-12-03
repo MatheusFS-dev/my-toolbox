@@ -35,7 +35,41 @@ while ($true) {
     switch ($Action) {
         '1' {
             $Message = Read-ToolboxRequired 'Release message (required)'
-            $ControllerArguments = @('--message', $Message)
+            Push-Location -LiteralPath $PSScriptRoot
+            try {
+                $VersionReport = @(& $BashPath 'tooling/release/release.sh' --suggest-version)
+                $SuggestStatus = $LASTEXITCODE
+            } finally {
+                Pop-Location
+            }
+            if ($SuggestStatus -ne 0) { exit 1 }
+            $SuggestedVersion, $MinimumVersion = ($VersionReport[-1] -split ' ')
+            while ($true) {
+                Write-ToolboxPrompt "Release version (Enter for ${SuggestedVersion}):"
+                $ReleaseVersion = [Console]::ReadLine()
+                if ($null -eq $ReleaseVersion) {
+                    Write-ToolboxError 'Release version input closed.'
+                    exit 1
+                }
+                $ReleaseVersion = $ReleaseVersion.Trim()
+                if ($ReleaseVersion -eq '') { $ReleaseVersion = $SuggestedVersion }
+                if ($ReleaseVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+                    Write-ToolboxWarn 'Enter a version as X.Y.Z, such as 2.1.0.'
+                    continue
+                }
+                if ([version]$ReleaseVersion -lt [version]$MinimumVersion) {
+                    Write-ToolboxWarn "Version $ReleaseVersion must be $MinimumVersion or higher (greater than the latest release)."
+                    continue
+                }
+                if ($ReleaseVersion -eq $SuggestedVersion) { break }
+                $VersionParts = $ReleaseVersion -split '\.'
+                $NextVersion = '{0}.{1}.{2}' -f $VersionParts[0], $VersionParts[1], ([int]$VersionParts[2] + 1)
+                Write-ToolboxInfo "Version $ReleaseVersion differs from the suggested ${SuggestedVersion}."
+                Write-ToolboxInfo "This release will publish as ${ReleaseVersion}."
+                Write-ToolboxInfo "The floor will change to $ReleaseVersion, so the next release will be suggested as ${NextVersion}."
+                if (Read-ToolboxYesNo 'Apply?' $true) { break }
+            }
+            $ControllerArguments = @('--message', $Message, '--version', $ReleaseVersion)
             break
         }
         '2' {

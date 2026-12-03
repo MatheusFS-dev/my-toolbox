@@ -91,8 +91,9 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
-          TOOLBOX_RELEASE_MINIMUM_VERSION: 2.0.0
         run: |
+          TOOLBOX_RELEASE_MINIMUM_VERSION=$(tr -d '[:space:]' < tooling/release/minimum-version)
+          export TOOLBOX_RELEASE_MINIMUM_VERSION
           VERSION=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sh tooling/release/next-release-version.sh)
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4

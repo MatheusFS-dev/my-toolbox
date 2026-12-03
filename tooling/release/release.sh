@@ -10,19 +10,28 @@ repository_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 # shellcheck source=../../assets/payload/packages/scripts/lib/toolbox_output.sh
 # shellcheck disable=SC1091
 . "$repository_root/assets/payload/packages/scripts/lib/toolbox_output.sh"
+# shellcheck source=release-version-lib.sh
+# shellcheck disable=SC1091
+. "$repository_root/tooling/release/release-version-lib.sh"
 
 git_bin=${GIT_BIN:-git}
 gh_bin=${GH_BIN:-gh}
 timeout_seconds=${RELEASE_TIMEOUT_SECONDS:-2700}
 sleep_seconds=${RELEASE_SLEEP_SECONDS:-10}
+floor_file=${TOOLBOX_RELEASE_FLOOR_FILE:-$repository_root/tooling/release/minimum-version}
+resolver="$repository_root/tooling/release/next-release-version.sh"
 message=
 watch_sha=
+version=
+suggest=false
+suggested_version=
+minimum_version=
 json=false
 report_result=
 report_sha=
 
 usage() {
-    printf 'Usage: tooling/release/release.sh [--json] (--message TEXT | --watch SHA)\n' >&2
+    printf 'Usage: tooling/release/release.sh [--json] (--message TEXT [--version X.Y.Z] | --watch SHA | --suggest-version)\n' >&2
 }
 
 json_escape() {
@@ -73,6 +82,19 @@ remote_repository() {
         *) return 1 ;;
     esac
     printf '%s\n' "$remote_url"
+}
+
+# Resolve the suggested version (floor file applied) and the lowest allowed version.
+resolve_versions() {
+    [ -f "$floor_file" ] || fail "Release floor file is missing: $floor_file"
+    floor_version=$(tr -d '[:space:]' < "$floor_file")
+    release_version_valid "$floor_version" || fail "Release floor file must contain X.Y.Z: $floor_file"
+    release_tags=$($gh_bin api --paginate "repos/$repository/releases?per_page=100" \
+        --jq '.[].tag_name' 2>/dev/null) || fail 'Could not query GitHub releases.'
+    suggested_version=$(printf '%s\n' "$release_tags" |
+        TOOLBOX_RELEASE_MINIMUM_VERSION=$floor_version sh "$resolver") || fail 'Could not resolve the suggested version.'
+    minimum_version=$(printf '%s\n' "$release_tags" |
+        TOOLBOX_RELEASE_MINIMUM_VERSION='' sh "$resolver") || fail 'Could not resolve the minimum version.'
 }
 
 is_released() {
@@ -169,13 +191,19 @@ while [ "$#" -gt 0 ]; do
             watch_sha=$2
             shift 2
             ;;
+        --version)
+            [ "$#" -ge 2 ] || { usage; exit 1; }
+            version=$2
+            shift 2
+            ;;
+        --suggest-version) suggest=true; shift ;;
         --json) json=true; shift ;;
         --help|-h) usage; exit 0 ;;
         *) usage; exit 1 ;;
     esac
 done
 
-if [ "$json" = true ]; then
+if [ "$json" = true ] || [ "$suggest" = true ]; then
     exec 3>&1
     exec 1>&2
 fi
@@ -184,15 +212,33 @@ tb_output_init release
 if [ -n "$message" ] && [ -n "$watch_sha" ]; then
     fail 'Use either --message or --watch, not both.'
 fi
-if [ -z "$message" ] && [ -z "$watch_sha" ]; then
+if [ "$suggest" = true ]; then
+    [ -z "$message$watch_sha$version" ] || fail 'Use --suggest-version without other actions.'
+elif [ -z "$message" ] && [ -z "$watch_sha" ]; then
     fail 'One of --message or --watch is required.'
 fi
+[ -z "$version" ] || [ -n "$message" ] || fail '--version requires --message.'
 
 $gh_bin auth status >/dev/null 2>&1 || fail 'GitHub CLI authentication is required.'
+
+if [ "$suggest" = true ]; then
+    repository=$(remote_repository) || fail 'origin must be a GitHub repository URL.'
+    resolve_versions
+    printf '%s %s\n' "$suggested_version" "$minimum_version" >&3
+    exit 0
+fi
 
 if [ -n "$watch_sha" ]; then
     report_sha=$watch_sha
     watch_release
+fi
+
+if [ -n "$version" ]; then
+    release_version_valid "$version" || fail "Version $version must use the X.Y.Z form."
+    repository=$(remote_repository) || fail 'origin must be a GitHub repository URL.'
+    resolve_versions
+    release_version_ge "$version" "$minimum_version" ||
+        fail "Version $version must be $minimum_version or higher (greater than the latest release)."
 fi
 
 [ -n "$message" ] || fail 'Release message cannot be empty.'
@@ -201,6 +247,11 @@ branch=$($git_bin branch --show-current 2>/dev/null) || fail 'Could not determin
 head_sha=$($git_bin rev-parse HEAD 2>/dev/null) || fail 'Could not resolve HEAD.'
 origin_sha=$($git_bin rev-parse origin/main 2>/dev/null) || fail 'Could not resolve origin/main.'
 [ "$head_sha" = "$origin_sha" ] || fail 'Local main must exactly match origin/main before release.'
+
+if [ -n "$version" ] && [ "$version" != "$suggested_version" ]; then
+    tb_info "Setting the release version floor to $version."
+    printf '%s\n' "$version" > "$floor_file" || fail 'Could not write the release floor file.'
+fi
 
 tb_info 'Committing pending changes inside submodules.'
 dirty_paths=$($git_bin config -f "$repository_root/.gitmodules" --get-regexp '^submodule\..*\.path$' | while IFS=' ' read -r _ dirty_path; do
