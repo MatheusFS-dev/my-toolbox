@@ -1,4 +1,8 @@
-![header](https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontColor=f8f8f2&fontSize=40)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontSize=40&fontColor=f8f8f2">
+  <source media="(prefers-color-scheme: light)" srcset="https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontSize=40&fontColor=0b2540">
+  <img alt="header" src="https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontSize=40&fontColor=f8f8f2">
+</picture>
 
 <div align="center">
 
