@@ -1,6 +1,6 @@
 # Terminal Beside
 
-On Linux X11 (Windows is covered in its own section below), run `tb macros`, select **VS Code split terminal**, then **Run**.
+On Linux X11 or GNOME Wayland (Windows is covered in its own section below), run `tb macros`, select **VS Code split terminal**, then **Run**.
 The foreground installer creates and installs `MatheusFS-dev.terminal-beside` using
 `code --install-extension`. Reload existing VS Code windows after installation.
 Running the installer again updates the same extension. **Download** saves a
@@ -15,6 +15,10 @@ packages can be installed with:
 sudo apt install nodejs zip xdotool wmctrl x11-xserver-utils x11-utils libglib2.0-bin
 ```
 
+On a GNOME Wayland session, the installer needs only VS Code, `x-terminal-emulator`,
+Node.js, `zip`, `gdbus`, and `gnome-extensions`, because the GNOME Shell extension
+finds and places both windows. Wayland sessions outside GNOME are rejected.
+
 With VS Code focused in a local workspace, press **Ctrl+Alt+S**, or run
 **Terminal Beside: Open Terminal** from the Command Palette. Choose **Left** or **Right**
 in the VS Code prompt. A fresh default terminal opens at the workspace root with
@@ -27,10 +31,14 @@ is one third. For example, set it to `40` for a 40% terminal and 60% VS Code.
 Smart pairing is controlled by `terminalBeside.smart` (default on). It links the
 terminal and VS Code so focusing either raises both and resizing one resizes the other.
 The installer installs the `terminal-beside@matheusfs-dev` GNOME Shell extension (GNOME 46,
-X11) to `~/.local/share/gnome-shell/extensions/` and enables it. After the first install,
-restart the shell (Alt+F2, `r`, Enter, or log out and back in). The installer registers
+X11 and Wayland) to `~/.local/share/gnome-shell/extensions/` and enables it. After the first install
+or an update, restart the shell (on X11: Alt+F2, `r`, Enter; on Wayland: log out and back in). The installer registers
 the extension, so no `gnome-extensions enable` is needed. Without the extension, Ctrl+Alt+S shows an error and moves nothing.
-Set `terminalBeside.smart` to `false` to place the windows once, as before.
+Set `terminalBeside.smart` to `false` to place the windows once, as before. On Wayland the
+extension is always required: X11 tools cannot see Wayland windows, so the VS Code extension
+asks it over D-Bus for the focused window (`FocusedWindow`) and then polls `PairLaunched`, which
+matches the new terminal by process id or title, places it, and links the pair only when smart
+pairing is on.
 The GNOME extension declares the `unlock-dialog` session mode, so pairs survive a screen lock.
 Restarting the shell or disabling the extension ends every pair, so press Ctrl+Alt+S again afterwards.
 The workspace folder determines the directory, regardless of the active file or
@@ -38,8 +46,8 @@ integrated terminal directory. Multiple-folder workspaces always show a picker.
 Canceling the picker does nothing. Repeated completed invocations create fresh
 terminals. Overlapping invocations are ignored while a terminal is opening.
 
-The extension supports local Linux X11 workspaces. Empty, remote, and virtual
-workspaces and Wayland sessions show an explanatory notification. The default
+The extension supports local workspaces on Linux X11 and GNOME Wayland. Empty, remote, and
+virtual workspaces and non-GNOME Wayland sessions show an explanatory notification. The default
 terminal must accept `-T TITLE` and create a fresh window, as Kitty does. Startup
 and window-identification failures leave VS Code's layout unchanged and produce
 an error notification. The startup detection window is five seconds, with bounded

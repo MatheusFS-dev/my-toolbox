@@ -84,7 +84,8 @@ func TestVSCodeDownloadedInstaller(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"xdotool", "wmctrl", "xrandr", "xprop", "xwininfo", "x-terminal-emulator"} {
+	// GNOME tools are stubbed so the test never changes the real shell's extensions.
+	for _, name := range []string{"xdotool", "wmctrl", "xrandr", "xprop", "xwininfo", "x-terminal-emulator", "gdbus", "gnome-extensions", "gsettings"} {
 		write(name, "exit 0\n")
 	}
 	for _, tool := range []string{"node", "zip", "uname"} {
@@ -165,7 +166,11 @@ func TestVSCodeDownloadedInstaller(t *testing.T) {
 	if err != nil || !bytes.Equal(after, bindings) {
 		t.Fatal("installer changed user bindings")
 	}
-	for _, extra := range [][]string{{"TEST_CLI_FAIL=yes"}, {"XDG_SESSION_TYPE=wayland"}, {"DISPLAY="}} {
+	result, err := run("XDG_SESSION_TYPE=wayland", "WAYLAND_DISPLAY=wayland-0", "DISPLAY=", "XDG_CURRENT_DESKTOP=ubuntu:GNOME")
+	if err != nil || strings.Count(result, " SUCCESS]") != 1 || !strings.Contains(result, "log out and back in") || strings.Contains(result, "Alt+F2") {
+		t.Fatalf("GNOME Wayland installation: %v: %s", err, result)
+	}
+	for _, extra := range [][]string{{"TEST_CLI_FAIL=yes"}, {"XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=KDE"}, {"DISPLAY="}} {
 		result, err := run(extra...)
 		if err == nil || strings.Contains(result, " SUCCESS]") || !strings.Contains(result, " ERROR]") {
 			t.Fatalf("failure handling: %v: %s", err, result)
@@ -174,7 +179,7 @@ func TestVSCodeDownloadedInstaller(t *testing.T) {
 	if err := os.Remove(filepath.Join(bin, "wmctrl")); err != nil {
 		t.Fatal(err)
 	}
-	result, err := run("PATH=" + bin)
+	result, err = run("PATH=" + bin)
 	if err == nil || !strings.Contains(result, "Missing: wmctrl") || !strings.Contains(result, "sudo apt install") {
 		t.Fatalf("missing dependency: %v: %s", err, result)
 	}

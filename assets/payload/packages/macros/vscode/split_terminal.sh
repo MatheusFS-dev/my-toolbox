@@ -122,17 +122,28 @@ tb_ask_required() {
 
 tb_output_init vscode-split-terminal
 fail() { tb_error "$1" >&2; exit 1; }
-tb_info 'Checking Linux X11 and installer dependencies.'
+tb_info 'Checking the Linux session and installer dependencies.'
 [ "$(uname -s)" = Linux ] || fail 'This macro supports Linux only.'
 if [ "${XDG_SESSION_TYPE:-}" = wayland ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
-    fail 'Wayland is unsupported. Log into an X11 session and retry.'
+    # Wayland hides other windows from X11 tools, so the GNOME extension does all window work.
+    session=wayland
+    case "${XDG_CURRENT_DESKTOP:-}" in
+        *GNOME*) ;;
+        *) fail 'Wayland is supported on GNOME Shell only. Log into a GNOME or X11 session and retry.' ;;
+    esac
+    dependencies='code node zip gdbus gnome-extensions x-terminal-emulator'
+    helpers='nodejs zip libglib2.0-bin'
+else
+    session=x11
+    [ -n "${DISPLAY:-}" ] || fail 'An X11 display is required.'
+    dependencies='code node zip xdotool wmctrl xrandr xprop xwininfo gdbus x-terminal-emulator'
+    helpers='nodejs zip xdotool wmctrl x11-xserver-utils x11-utils libglib2.0-bin'
 fi
-[ -n "${DISPLAY:-}" ] || fail 'An X11 display is required.'
 missing=''
-for dependency in code node zip xdotool wmctrl xrandr xprop xwininfo gdbus x-terminal-emulator; do
+for dependency in $dependencies; do
     if ! command -v "$dependency" >/dev/null 2>&1; then missing="$missing $dependency"; fi
 done
-[ -z "$missing" ] || fail "Missing:$missing. Install VS Code and your default terminal, then install the helpers (Debian/Ubuntu: sudo apt install nodejs zip xdotool wmctrl x11-xserver-utils x11-utils libglib2.0-bin). Retry this installer."
+[ -z "$missing" ] || fail "Missing:$missing. Install VS Code and your default terminal, then install the helpers (Debian/Ubuntu: sudo apt install $helpers). Retry this installer."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' 0
 trap 'exit 130' INT
@@ -184,6 +195,32 @@ export function isAdjacent(rects, tolerance) {
   const overlap = Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y)
   return gap <= tolerance && overlap > 0
 }
+
+const sameFrame = (a, b) => ['x', 'y', 'width', 'height'].every(key => Math.abs(a[key] - b[key]) <= 1)
+
+// Wayland clients apply a requested frame only after acknowledging it, so the frame changes
+// it causes arrive late. Remembering each request lets the pair ignore its own echoes.
+export class EchoFilter {
+  constructor(now, timeoutMs) {
+    this._now = now
+    this._timeout = timeoutMs
+    this._pending = {}
+  }
+
+  expect(key, rect) {
+    ;(this._pending[key] ??= []).push({ rect, until: this._now() + this._timeout })
+  }
+
+  // True when a frame change comes from our own request: it matches one, or one is still pending.
+  isEcho(key, rect) {
+    const time = this._now()
+    const pending = (this._pending[key] ?? []).filter(request => request.until > time)
+    const index = pending.findIndex(request => sameFrame(request.rect, rect))
+    if (index >= 0) pending.splice(0, index + 1)
+    this._pending[key] = pending
+    return index >= 0 || pending.length > 0
+  }
+}
 TB_GNOME_GEOMETRY
 cat > "$work/gnome-extension/metadata.json" <<'TB_GNOME_METADATA'
 {
@@ -199,21 +236,29 @@ cat > "$work/gnome-extension/extension.js" <<'TB_GNOME_EXTENSION'
 import Gio from 'gi://Gio'
 import GLib from 'gi://GLib'
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js'
-import { splitPair, followResize, isAdjacent } from './pairGeometry.js'
+import { splitPair, followResize, isAdjacent, EchoFilter } from './pairGeometry.js'
 
 const BUS_NAME = 'dev.matheusfs.TerminalBeside'
 const OBJECT_PATH = '/dev/matheusfs/TerminalBeside'
 const MIN_WIDTH = 100
 const TOLERANCE = 2
+const ECHO_TIMEOUT_MS = 1000
 const INTERFACE_XML = `<node><interface name="${BUS_NAME}"><method name="Pair">
   <arg type="s" direction="in" name="code"/><arg type="s" direction="in" name="terminal"/>
   <arg type="s" direction="in" name="side"/><arg type="d" direction="in" name="percent"/>
+</method><method name="FocusedWindow">
+  <arg type="s" direction="out" name="id"/><arg type="s" direction="out" name="wmClass"/><arg type="s" direction="out" name="since"/>
+</method><method name="PairLaunched">
+  <arg type="s" direction="in" name="code"/><arg type="s" direction="in" name="since"/><arg type="u" direction="in" name="pid"/>
+  <arg type="s" direction="in" name="title"/><arg type="s" direction="in" name="side"/><arg type="d" direction="in" name="percent"/>
+  <arg type="b" direction="in" name="link"/><arg type="b" direction="out" name="placed"/>
 </method></interface></node>`
 
 const frame = window => {
   const r = window.get_frame_rect()
   return { x: r.x, y: r.y, width: r.width, height: r.height }
 }
+const allWindows = () => global.get_window_actors().map(actor => actor.meta_window)
 const same = (a, b) => ['x', 'y', 'width', 'height'].every(key => Math.abs(a[key] - b[key]) <= 1)
 const normalizeId = text => {
   try { return '0x' + BigInt(text).toString(16) } catch { return String(text) }
@@ -225,6 +270,7 @@ class Pair {
     this._onUnlink = onUnlink
     this._connections = []
     this._last = { code: frame(code), terminal: frame(terminal) }
+    this._echoes = new EchoFilter(() => GLib.get_monotonic_time() / 1000, ECHO_TIMEOUT_MS)
     for (const key of ['code', 'terminal']) {
       const window = this._windows[key]
       const connect = (signal, handler) => this._connections.push([window, window.connect(signal, handler)])
@@ -240,6 +286,13 @@ class Pair {
       connect('notify::fullscreen', stateChanged)
       connect('unmanaged', () => this.unlink())
     }
+  }
+
+  // Records the request before issuing it, because X11 can report the change synchronously.
+  place(key, r) {
+    this._echoes.expect(key, r)
+    this._last[key] = r
+    this._windows[key].move_resize_frame(true, r.x, r.y, r.width, r.height)
   }
 
   has(window) {
@@ -261,6 +314,7 @@ class Pair {
     const now = frame(this._windows[key])
     const before = this._last[key]
     this._last[key] = now
+    if (this._echoes.isEcho(key, now)) return
     const moved = now.width === before.width && now.height === before.height && (now.x !== before.x || now.y !== before.y)
     if (moved) {
       // A pure move that is not ours leaves the pair apart, so the link ends.
@@ -273,11 +327,7 @@ class Pair {
       return
     }
     // Applying only a differing frame stops our own resize from echoing back.
-    if (!same(target[other], frame(this._windows[other]))) {
-      this._last[other] = target[other]
-      const r = target[other]
-      this._windows[other].move_resize_frame(true, r.x, r.y, r.width, r.height)
-    }
+    if (!same(target[other], frame(this._windows[other]))) this.place(other, target[other])
   }
 
   _focused(key) {
@@ -316,14 +366,54 @@ export default class TerminalBesideExtension extends Extension {
     }
   }
 
-  _pair(codeId, terminalId, side, percent) {
+  // Wayland clients cannot see other windows, so the VS Code extension asks the shell for them.
+  FocusedWindowAsync(_params, invocation) {
+    try {
+      const focus = global.display.focus_window
+      if (!focus) throw new Error('No window has keyboard focus')
+      // Window ids only grow, so the highest current id marks every window that exists before the launch.
+      const since = Math.max(0, ...allWindows().map(window => Number(window.get_id())))
+      invocation.return_value(new GLib.Variant('(sss)', [String(focus.get_id()), focus.get_wm_class() ?? '', String(since)]))
+    } catch (error) {
+      invocation.return_dbus_error(`${BUS_NAME}.Error`, String(error.message ?? error))
+    }
+  }
+
+  PairLaunchedAsync([codeId, since, pid, title, side, percent, link], invocation) {
+    try {
+      this._check(side, percent)
+      const windows = allWindows()
+      const code = windows.find(window => String(window.get_id()) === codeId)
+      if (!code) throw new Error('The VS Code window closed')
+      // Only a new, visible window launched by us counts: matched by process id, or by title for terminals with a server process.
+      const terminal = windows.find(window => window !== code && Number(window.get_id()) > Number(since) &&
+        window.get_compositor_private()?.mapped && ((pid > 0 && window.get_pid() === pid) || window.get_title() === title))
+      if (terminal) {
+        this._place(code, terminal, side, percent, link)
+        terminal.activate(global.get_current_time())
+      }
+      invocation.return_value(new GLib.Variant('(b)', [Boolean(terminal)]))
+    } catch (error) {
+      invocation.return_dbus_error(`${BUS_NAME}.Error`, String(error.message ?? error))
+    }
+  }
+
+  _check(side, percent) {
     if (side !== 'Left' && side !== 'Right') throw new Error(`Unknown side: ${side}`)
     if (!(percent >= 1 && percent <= 99)) throw new Error(`Width percent out of range: ${percent}`)
-    const windows = global.get_window_actors().map(actor => actor.meta_window)
+  }
+
+  _pair(codeId, terminalId, side, percent) {
+    this._check(side, percent)
+    const windows = allWindows()
     const find = id => windows.find(window => normalizeId(window.get_description()) === normalizeId(id))
     const code = find(codeId)
     const terminal = find(terminalId)
     if (!code || !terminal) throw new Error('Could not find both windows by id')
+    this._place(code, terminal, side, percent, true)
+  }
+
+  _place(code, terminal, side, percent, link) {
     for (const pair of [...this._pairs]) if (pair.has(code) || pair.has(terminal)) pair.unlink()
     for (const window of [code, terminal]) {
       if (window.fullscreen) window.unmake_fullscreen()
@@ -331,10 +421,16 @@ export default class TerminalBesideExtension extends Extension {
     }
     const area = code.get_work_area_current_monitor()
     const layout = splitPair({ x: area.x, y: area.y, width: area.width, height: area.height }, side, percent)
-    code.move_resize_frame(true, layout.code.x, layout.code.y, layout.code.width, layout.code.height)
-    terminal.move_resize_frame(true, layout.terminal.x, layout.terminal.y, layout.terminal.width, layout.terminal.height)
+    if (!link) {
+      code.move_resize_frame(true, layout.code.x, layout.code.y, layout.code.width, layout.code.height)
+      terminal.move_resize_frame(true, layout.terminal.x, layout.terminal.y, layout.terminal.width, layout.terminal.height)
+      return
+    }
+    // The pair exists before the layout is requested, so the late Wayland frame changes count as echoes.
     const pair = new Pair(code, terminal, done => this._pairs?.delete(done))
     this._pairs.add(pair)
+    pair.place('code', layout.code)
+    pair.place('terminal', layout.terminal)
   }
 }
 TB_GNOME_EXTENSION
@@ -346,8 +442,8 @@ cat > "$work/extension/package.json" <<'TB_PACKAGE'
 {
   "name": "terminal-beside",
   "displayName": "Terminal Beside",
-  "description": "Open the default X11 terminal at the workspace root and tile it beside VS Code.",
-  "version": "1.1.0",
+  "description": "Open the default terminal at the workspace root and tile it beside VS Code.",
+  "version": "1.2.0",
   "publisher": "MatheusFS-dev",
   "engines": { "vscode": "^1.74.0" },
   "main": "./extension.js",
@@ -358,7 +454,7 @@ cat > "$work/extension/package.json" <<'TB_PACKAGE'
   "contributes": {
     "commands": [{ "command": "terminalBeside.openTerminal", "title": "Terminal Beside: Open Terminal" }],
     "keybindings": [{ "command": "terminalBeside.openTerminal", "key": "ctrl+alt+s", "when": "isLinux" }],
-    "configuration": { "title": "Terminal Beside", "properties": { "terminalBeside.smart": { "type": "boolean", "default": true, "description": "Link the terminal and VS Code so focusing either raises both and resizing one resizes the other. Needs the Terminal Beside GNOME extension. Turn off to only place the windows once." }, "terminalBeside.terminalWidthPercent": { "type": "number", "default": 33.333333333333336, "minimum": 1, "maximum": 99, "description": "Width of the terminal as a percentage of the monitor work area." } } }
+    "configuration": { "title": "Terminal Beside", "properties": { "terminalBeside.smart": { "type": "boolean", "default": true, "description": "Link the terminal and VS Code so focusing either raises both and resizing one resizes the other. Needs the Terminal Beside GNOME extension. Turn off to only place the windows once (on Wayland the extension still places them)." }, "terminalBeside.terminalWidthPercent": { "type": "number", "default": 33.333333333333336, "minimum": 1, "maximum": 99, "description": "Width of the terminal as a percentage of the monitor work area." } } }
   }
 }
 TB_PACKAGE
@@ -402,6 +498,13 @@ function hexId(id) {
   return '0x' + BigInt(id).toString(16)
 }
 
+// Quotes text as a GVariant string so gdbus never reinterprets it.
+function gvariantString(text) {
+  return `'${String(text).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
+const VSCODE_APP = /^(?:(?:code|code-oss|vscodium)(?:-.*)?|com\.microsoft\.vscode)$/i
+
 function numbers(text) {
   const value = text.split('=')[1]
   if (!value || !/^\s*-?\d+(?:\s*,\s*-?\d+)*\s*$/.test(value)) throw new Error('Unable to read X11 desktop properties.')
@@ -435,8 +538,44 @@ function createCommand(vscode, options = {}) {
       const smart = vscode.workspace.getConfiguration('terminalBeside').get('smart', true) !== false
       const root = await workspaceRoot(vscode)
       if (!root) return
-      if (platform !== 'linux' || env.XDG_SESSION_TYPE === 'wayland' || env.WAYLAND_DISPLAY || !env.DISPLAY) {
-        throw new Error('Split terminal requires Linux X11. Wayland sessions are unsupported.')
+      const wayland = env.XDG_SESSION_TYPE === 'wayland' || Boolean(env.WAYLAND_DISPLAY)
+      if (platform !== 'linux' || (!wayland && !env.DISPLAY)) {
+        throw new Error('Split terminal requires a Linux X11 session or a GNOME Wayland session.')
+      }
+      const launch = title => {
+        const state = {}
+        const child = spawn('x-terminal-emulator', ['-T', title], { cwd: root, env, detached: true, stdio: 'ignore' })
+        child.on('error', error => { state.error = error })
+        child.on('exit', code => { if (code) state.error = new Error(`Terminal exited with status ${code}`) })
+        child.unref()
+        state.pid = child.pid || 0
+        return state
+      }
+      if (wayland) {
+        // Wayland hides other clients' windows, so the GNOME extension finds and places them.
+        const call = async (method, args) => {
+          try {
+            return await run('gdbus', ['call', '--session', '--dest', BUS_NAME, '--object-path', BUS_PATH, '--method', `${BUS_NAME}.${method}`, ...args])
+          } catch (error) {
+            if (/UnknownMethod/.test(error.message)) throw new Error('The Terminal Beside GNOME extension is outdated. Re-run the installer, then log out and back in.')
+            throw error
+          }
+        }
+        await run('gdbus', ['help'])
+        const owned = await run('gdbus', ['call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', 'org.freedesktop.DBus.NameHasOwner', BUS_NAME])
+        if (!/true/.test(owned)) throw new Error('Wayland sessions need the Terminal Beside GNOME extension. Re-run the installer, then log out and back in.')
+        const focused = (await call('FocusedWindow', [])).match(/^\('(\d+)', '((?:\\.|[^'\\])*)', '(\d+)'\)$/)
+        if (!focused || !VSCODE_APP.test(focused[2])) throw new Error('Focus VS Code before opening a split terminal.')
+        const title = basename(root) || root
+        const terminal = launch(title)
+        const deadline = now() + 5000
+        while (now() < deadline) {
+          if (terminal.error) throw terminal.error
+          const placed = await call('PairLaunched', [gvariantString(focused[1]), gvariantString(focused[3]), String(terminal.pid), gvariantString(title), gvariantString(side), String(percent), smart ? 'true' : 'false'])
+          if (/true/.test(placed)) return
+          await sleep(100)
+        }
+        throw new Error('Terminal startup timed out. VS Code was left in place. Check that the default terminal creates a fresh window.')
       }
       // Validate every tool before launching, so missing dependencies cannot disturb the layout.
       for (const [name, args] of smart ? [
@@ -474,15 +613,11 @@ function createCommand(vscode, options = {}) {
         layout = splitArea(monitor, { x: area[0], y: area[1], width: area[2], height: area[3] }, side, percent)
       }
       const title = `tb-split-${uuid()}`
-      let launchError
-      const terminal = spawn('x-terminal-emulator', ['-T', title], { cwd: root, env, detached: true, stdio: 'ignore' })
-      terminal.on('error', error => { launchError = error })
-      terminal.on('exit', code => { if (code) launchError = new Error(`Terminal exited with status ${code}`) })
-      terminal.unref()
+      const terminal = launch(title)
       const deadline = now() + 5000
       let terminalWindow
       while (now() < deadline) {
-        if (launchError) throw launchError
+        if (terminal.error) throw terminal.error
         const clients = await run('wmctrl', ['-l'])
         const candidates = clients.split('\n').filter(line => line.trim().endsWith(` ${title}`))
         for (const candidate of candidates) {
@@ -629,9 +764,10 @@ Terminal Beside opens a separate terminal window beside VS Code at the root of a
 ## Supported systems
 
 - Linux with an X11 session and a default `x-terminal-emulator` that accepts `-T TITLE`
+- Linux with a GNOME Shell 46 Wayland session, the Terminal Beside GNOME Shell extension, and a default `x-terminal-emulator` that accepts `-T TITLE`
 - Windows with Windows Terminal (`wt.exe`)
 
-Remote workspaces, virtual workspaces, and Linux Wayland sessions are not supported.
+Remote workspaces, virtual workspaces, and Wayland sessions outside GNOME Shell are not supported.
 
 ## Install
 
@@ -649,7 +785,7 @@ The terminal starts at the selected workspace root and receives keyboard focus. 
 
 The `terminalBeside.smart` setting is on by default. It links the terminal and VS Code as a pair. Focusing or Alt-Tabbing to either window raises both, and resizing one window resizes the other. The link ends when either window closes, is maximized or made fullscreen, or is dragged away from the other.
 
-Smart pairing needs the Terminal Beside GNOME Shell extension, which the installer copies to `~/.local/share/gnome-shell/extensions/terminal-beside@matheusfs-dev` and enables. It supports GNOME Shell 46 on X11. The installer registers it, so after an install or update you only restart the shell (press Alt+F2, type `r`, press Enter, or log out and back in). If the extension is missing, Ctrl+Alt+S shows an error and moves no window. Set `terminalBeside.smart` to `false` to place the windows once, without the extension, as in earlier versions.
+Smart pairing needs the Terminal Beside GNOME Shell extension, which the installer copies to `~/.local/share/gnome-shell/extensions/terminal-beside@matheusfs-dev` and enables. It supports GNOME Shell 46 on X11 and Wayland. The installer registers it, so after an install or update you only restart the shell: on X11 press Alt+F2, type `r`, and press Enter, and on Wayland log out and back in. If the extension is missing, Ctrl+Alt+S shows an error and moves no window. On X11, set `terminalBeside.smart` to `false` to place the windows once, without the extension, as in earlier versions. On Wayland, the extension is always required because X11 tools cannot see Wayland windows. Turning `terminalBeside.smart` off there places the windows once without linking them.
 
 ## Configure width
 
@@ -669,9 +805,9 @@ cat > "$work/extension.vsixmanifest" <<'TB_MANIFEST'
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
-    <Identity Language="en-US" Id="terminal-beside" Version="1.1.0" Publisher="MatheusFS-dev" />
+    <Identity Language="en-US" Id="terminal-beside" Version="1.2.0" Publisher="MatheusFS-dev" />
     <DisplayName>Terminal Beside</DisplayName>
-    <Description xml:space="preserve">Open a workspace terminal and tile it beside VS Code on Linux X11.</Description>
+    <Description xml:space="preserve">Open a workspace terminal and tile it beside VS Code on Linux X11 or GNOME Wayland.</Description>
     <Tags>terminal,linux</Tags><Categories>Other</Categories><GalleryFlags>Public</GalleryFlags>
     <Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.74.0" /><Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui" /></Properties>
   </Metadata>
@@ -742,4 +878,9 @@ if [ "$gnome_desktop" = yes ] && command -v gnome-extensions >/dev/null 2>&1; th
 else
     tb_warn 'GNOME Shell was not detected, so the GNOME extension was not installed. Set terminalBeside.smart to false, or install on a GNOME desktop.'
 fi
-tb_success 'Installed VS Code split terminal. To finish: 1) restart GNOME Shell so it loads the extension (press Alt+F2, type r, press Enter, or log out and back in), 2) run Developer: Reload Window in each open VS Code window, 3) press Ctrl+Alt+S in a local workspace and choose Left or Right. Remove with: code --uninstall-extension MatheusFS-dev.terminal-beside'
+if [ "$session" = wayland ]; then
+    restart='log out and back in so GNOME Shell loads the extension (Wayland cannot restart the shell in place)'
+else
+    restart='restart GNOME Shell so it loads the extension (press Alt+F2, type r, press Enter, or log out and back in)'
+fi
+tb_success "Installed VS Code split terminal. To finish: 1) $restart, 2) run Developer: Reload Window in each open VS Code window, 3) press Ctrl+Alt+S in a local workspace and choose Left or Right. Remove with: code --uninstall-extension MatheusFS-dev.terminal-beside"

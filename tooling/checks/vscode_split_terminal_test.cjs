@@ -64,6 +64,7 @@ function runtime(config = {}) {
   let time = 0
   let lists = 0
   let stateReads = 0
+  let pairPolls = 0
   const boxes = {}
   const maxed = new Set()
   const ignored = {}
@@ -123,14 +124,22 @@ function runtime(config = {}) {
     if (command === 'gdbus') {
       if (args.includes('org.freedesktop.DBus.NameHasOwner')) stdout = config.noBus ? '(false,)' : '(true,)'
       if (args.some(a => a.endsWith('.Pair')) && config.pairError) throw new Error(config.pairError)
+      if (args.some(a => a.endsWith('.FocusedWindow'))) {
+        if (config.oldExtension) throw new Error('GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such method')
+        stdout = `('17', '${config.waylandClass || 'code'}', '42')`
+      }
+      if (args.some(a => a.endsWith('.PairLaunched'))) {
+        pairPolls++
+        stdout = !config.timeout && pairPolls > (config.delay || 0) ? '(true,)' : '(false,)'
+      }
     }
     return { stdout }
   }
   const spawn = (command, args, options) => {
     launches.push({ command, args, options })
-    return { on(event, listener) { if (config.launchError && event === 'error') listener(new Error('launch denied')) }, unref() {} }
+    return { pid: 4242, on(event, listener) { if (config.launchError && event === 'error') listener(new Error('launch denied')) }, unref() {} }
   }
-  const command = createCommand(api, { execFile, spawn, env: { XDG_SESSION_TYPE: config.wayland ? 'wayland' : 'x11', DISPLAY: ':1', ...(config.gnome ? { XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' } : {}) }, platform: config.platform || 'linux', now: () => time, sleep: async ms => { time += ms }, uuid: () => 'unique' })
+  const command = createCommand(api, { execFile, spawn, env: { XDG_SESSION_TYPE: config.wayland ? 'wayland' : 'x11', ...(config.wayland ? { WAYLAND_DISPLAY: 'wayland-0' } : { DISPLAY: ':1' }), ...(config.gnome ? { XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' } : {}) }, platform: config.platform || 'linux', now: () => time, sleep: async ms => { time += ms }, uuid: () => 'unique' })
   return { command, calls, errors, launches, picks }
 }
 
@@ -194,12 +203,12 @@ test('measures the real work area of the VS Code monitor by maximizing the termi
 })
 
 test('startup timeout, wrong title, launch error and missing tools leave Code unchanged', async () => {
-  for (const config of [{ timeout: true }, { wrongTitle: true }, { launchError: true }, { missing: 'wmctrl' }, { missing: 'xdotool' }, { missing: 'xrandr' }, { missing: 'xprop' }, { wrongFocus: true }, { wayland: true }, { platform: 'win32' }]) {
+  for (const config of [{ timeout: true }, { wrongTitle: true }, { launchError: true }, { missing: 'wmctrl' }, { missing: 'xdotool' }, { missing: 'xrandr' }, { missing: 'xprop' }, { wrongFocus: true }, { platform: 'win32' }]) {
     const fixture = runtime(config)
     await fixture.command()
     assert.equal(fixture.errors.length, 1, JSON.stringify(config))
     assert.equal(fixture.calls.filter(([, args]) => args.includes('-ir')).length, 0)
-    if (config.missing || config.wayland) assert.equal(fixture.launches.length, 0)
+    if (config.missing) assert.equal(fixture.launches.length, 0)
   }
 })
 
@@ -304,7 +313,7 @@ test('packages a GNOME extension pinned to shell 46 and installs it', () => {
   assert.deepEqual(metadata['shell-version'], ['46'])
   assert.ok(source.includes('.local/share/gnome-shell/extensions/terminal-beside@matheusfs-dev'))
   assert.ok(source.includes('gnome-extensions enable terminal-beside@matheusfs-dev'))
-  assert.ok(source.split("<<'TB_GNOME_EXTENSION'\n")[1]?.includes("import { splitPair, followResize, isAdjacent } from './pairGeometry.js'"))
+  assert.ok(source.split("<<'TB_GNOME_EXTENSION'\n")[1]?.includes("import { splitPair, followResize, isAdjacent, EchoFilter } from './pairGeometry.js'"))
 })
 
 test('GNOME extension stays enabled while the screen is locked so pairs survive a lock', () => {
@@ -380,8 +389,90 @@ test('installer registers the GNOME extension for the next shell start and print
   assert.ok(source.includes('gsettings set org.gnome.shell enabled-extensions'))
   assert.ok(source.includes('disable-user-extensions'))
   assert.ok(source.includes('gdbus'))
-  const finish = source.slice(source.lastIndexOf('tb_success'))
+  const finish = source.slice(source.lastIndexOf('if [ "$session" = wayland ]'))
   assert.match(finish, /Alt\+F2/)
+  assert.match(finish, /log out and back in so GNOME Shell loads the extension/)
   assert.match(finish, /Reload Window/)
   assert.match(finish, /Ctrl\+Alt\+S/)
+})
+
+const waylandCall = (method, args = []) => ['call', '--session', '--dest', 'dev.matheusfs.TerminalBeside', '--object-path', '/dev/matheusfs/TerminalBeside', '--method', `dev.matheusfs.TerminalBeside.${method}`, ...args]
+const usedX11Tools = calls => calls.some(([c]) => ['xdotool', 'wmctrl', 'xprop', 'xrandr', 'xwininfo'].includes(c))
+
+test('Wayland pairs through the GNOME extension without X11 tools', async () => {
+  const fixture = runtime({ wayland: true, smart: true, delay: 2 })
+  await fixture.command()
+  assert.deepEqual(fixture.errors, [])
+  assert.equal(usedX11Tools(fixture.calls), false)
+  assert.equal(fixture.launches.length, 1)
+  assert.equal(JSON.stringify(fixture.launches[0].args), JSON.stringify(['-T', "project with ' quotes;$()"]))
+  const polls = fixture.calls.filter(([c, a]) => c === 'gdbus' && a.at(7)?.endsWith('.PairLaunched'))
+  assert.equal(polls.length, 3)
+  assert.deepEqual(polls[0][1], waylandCall('PairLaunched', ["'17'", "'42'", '4242', "'project with \\' quotes;$()'", "'Right'", '33.333333333333336', 'true']))
+  assert.ok(fixture.calls.findIndex(([, a]) => a.at(7)?.endsWith('.FocusedWindow')) < fixture.calls.findIndex(([, a]) => a.at(7)?.endsWith('.PairLaunched')))
+})
+
+test('Wayland with smart off places once without linking', async () => {
+  const fixture = runtime({ wayland: true, smart: false, side: 'Left', waylandClass: 'com.microsoft.VSCode' })
+  await fixture.command()
+  assert.deepEqual(fixture.errors, [])
+  assert.equal(usedX11Tools(fixture.calls), false)
+  const poll = fixture.calls.find(([c, a]) => c === 'gdbus' && a.at(7)?.endsWith('.PairLaunched'))
+  assert.deepEqual(poll[1].slice(-3), ["'Left'", '33.333333333333336', 'false'])
+})
+
+test('Wayland failures before launch open no terminal', async () => {
+  for (const [config, pattern] of [
+    [{ noBus: true }, /GNOME extension.*log out/],
+    [{ oldExtension: true }, /outdated.*log out/],
+    [{ waylandClass: 'kitty' }, /Focus VS Code/],
+    [{ missing: 'gdbus' }, /gdbus failed/]
+  ]) {
+    const fixture = runtime({ wayland: true, smart: true, ...config })
+    await fixture.command()
+    assert.equal(fixture.errors.length, 1, JSON.stringify(config))
+    assert.match(fixture.errors[0], pattern)
+    assert.equal(fixture.launches.length, 0)
+    assert.equal(usedX11Tools(fixture.calls), false)
+  }
+})
+
+test('Wayland startup timeout and launch errors report an error', async () => {
+  for (const config of [{ timeout: true }, { launchError: true }]) {
+    const fixture = runtime({ wayland: true, smart: true, ...config })
+    await fixture.command()
+    assert.equal(fixture.errors.length, 1, JSON.stringify(config))
+    assert.equal(usedX11Tools(fixture.calls), false)
+  }
+})
+
+test('GNOME extension exposes the Wayland methods it implements', () => {
+  const source = fs.readFileSync(installer, 'utf8')
+  const gnome = source.split("<<'TB_GNOME_EXTENSION'\n")[1].split('\nTB_GNOME_EXTENSION')[0]
+  for (const method of ['Pair', 'FocusedWindow', 'PairLaunched']) {
+    assert.ok(gnome.includes(`<method name="${method}">`), method)
+    assert.ok(gnome.includes(`${method}Async(`), method)
+  }
+})
+
+test('EchoFilter treats requested frames as echoes until they land or expire', async () => {
+  const { EchoFilter } = await loadGeometry()
+  let clock = 0
+  const filter = new EchoFilter(() => clock, 1000)
+  const target = rect(0, 0, 1280, 1080)
+  // Nothing requested: every change is the user's.
+  assert.equal(filter.isEcho('code', rect(5, 5, 100, 100)), false)
+  filter.expect('code', rect(0, 0, 900, 1080))
+  filter.expect('code', target)
+  // Wayland applies a request later, so an intermediate frame while one is pending is ours.
+  assert.equal(filter.isEcho('code', rect(300, 200, 800, 600)), true)
+  // An older request landing clears it but keeps waiting for the newer one.
+  assert.equal(filter.isEcho('code', rect(0, 0, 900, 1080)), true)
+  assert.equal(filter.isEcho('code', rect(1, 0, 1279, 1080)), true)
+  // Once the newest request has landed, the next change belongs to the user.
+  assert.equal(filter.isEcho('code', rect(0, 0, 1500, 1080)), false)
+  // Requests the client never honours stop masking user changes after the timeout.
+  filter.expect('terminal', rect(1280, 0, 640, 1080))
+  clock = 1001
+  assert.equal(filter.isEcho('terminal', rect(1200, 0, 720, 1080)), false)
 })
