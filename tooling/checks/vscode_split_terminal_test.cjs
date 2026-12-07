@@ -476,3 +476,73 @@ test('EchoFilter treats requested frames as echoes until they land or expire', a
   clock = 1001
   assert.equal(filter.isEcho('terminal', rect(1200, 0, 720, 1080)), false)
 })
+
+// Loads the real GNOME extension with fake gi modules, so pairing logic runs under Node.
+async function loadGnomeExtension(windows, clock) {
+  const source = fs.readFileSync(installer, 'utf8')
+  const geometry = source.split("<<'TB_GNOME_GEOMETRY'\n")[1].split('\nTB_GNOME_GEOMETRY')[0]
+  const extension = source.split("<<'TB_GNOME_EXTENSION'\n")[1].split('\nTB_GNOME_EXTENSION')[0]
+  globalThis.global = { get_window_actors: () => windows.map(meta_window => ({ meta_window })) }
+  globalThis.__tbClock = clock
+  const stubs = "const Gio = {}\nconst GLib = { get_monotonic_time: () => globalThis.__tbClock() * 1000 }\nclass Extension {}\n"
+  const body = extension
+    .replace(/^import .*$/gm, '')
+    .replace(/^export (function|class)/gm, '$1')
+  const module = stubs + geometry.replace(/^export (function|class)/gm, '$1') + body
+  return (await import('data:text/javascript;base64,' + Buffer.from(module).toString('base64'))).default
+}
+
+// A fake Mutter window. Wayland clients apply a requested frame only when ack() runs, and
+// Mutter emits position-changed and size-changed separately for one frame change.
+function fakeWindow(id, start, wayland) {
+  const handlers = {}
+  let current = { ...start }
+  let pending = null
+  const apply = r => {
+    const movedTo = r.x !== current.x || r.y !== current.y
+    const resized = r.width !== current.width || r.height !== current.height
+    current = { ...r }
+    if (movedTo) for (const h of handlers['position-changed'] ?? []) h()
+    if (resized) for (const h of handlers['size-changed'] ?? []) h()
+  }
+  return {
+    fullscreen: false, maximized_horizontally: false, maximized_vertically: false, appears_focused: false,
+    get_id: () => id,
+    connect: (signal, handler) => { (handlers[signal] ??= []).push(handler); return handlers[signal].length },
+    disconnect: () => {},
+    get_frame_rect: () => ({ ...current }),
+    get_work_area_current_monitor: () => rect(0, 0, 1920, 1040),
+    move_resize_frame: (_user, x, y, width, height) => { if (wayland) pending = rect(x, y, width, height); else apply(rect(x, y, width, height)) },
+    ack: () => { if (pending) { const r = pending; pending = null; apply(r) } }
+  }
+}
+
+test('GNOME pairing puts a late Wayland terminal flush against the left edge', async () => {
+  for (const [side, terminalRect, codeRect, codeFirst] of [
+    ['Left', rect(0, 0, 640, 1040), rect(640, 0, 1280, 1040), true],
+    ['Left', rect(0, 0, 640, 1040), rect(640, 0, 1280, 1040), false],
+    ['Right', rect(1280, 0, 640, 1040), rect(0, 0, 1280, 1040), true]
+  ]) {
+    // VS Code is a native Wayland client too, so both frames land late in either order.
+    const code = fakeWindow(1, rect(0, 0, 1920, 1040), true)
+    // A freshly mapped terminal sits where Mutter cascaded it, until it acks the new frame.
+    const terminal = fakeWindow(2, rect(50, 50, 700, 500), true)
+    let clock = 0
+    const Extension = await loadGnomeExtension([code, terminal], () => clock)
+    const extension = new Extension()
+    extension._pairs = new Set()
+    extension._place(code, terminal, side, 100 / 3, true)
+    for (const window of codeFirst ? [code, terminal] : [terminal, code]) window.ack()
+    assert.deepEqual(terminal.get_frame_rect(), terminalRect, `${side} terminal frame`)
+    assert.deepEqual(code.get_frame_rect(), codeRect, `${side} code frame`)
+    assert.equal(extension._pairs.size, 1, `${side} pair stays linked`)
+    if (side === 'Left') {
+      // A real user resize after the echoes expire still drags the shared edge.
+      clock = 2000
+      terminal.move_resize_frame(true, 0, 0, 800, 1040)
+      terminal.ack()
+      code.ack()
+      assert.deepEqual(code.get_frame_rect(), rect(800, 0, 1120, 1040), 'code follows a user resize')
+    }
+  }
+})

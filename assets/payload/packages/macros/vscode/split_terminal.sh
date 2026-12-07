@@ -315,6 +315,10 @@ class Pair {
     const before = this._last[key]
     this._last[key] = now
     if (this._echoes.isEcho(key, now)) return
+    // One frame change emits both position-changed and size-changed. The second signal reports
+    // the frame the first already handled, and acting on it would resize the other window from
+    // its stale frame while that window's own request is still pending.
+    if (same(now, before)) return
     const moved = now.width === before.width && now.height === before.height && (now.x !== before.x || now.y !== before.y)
     if (moved) {
       // A pure move that is not ours leaves the pair apart, so the link ends.
