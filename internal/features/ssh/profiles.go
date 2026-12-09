@@ -200,14 +200,19 @@ func SaveSSHProfile(home string, profile SSHProfile) error {
 	if err := SecureSSHPrivateKey(key); err != nil {
 		return err
 	}
-	if err := SecureSSHPath(filepath.Join(configs, profile.Alias+".conf"), false); err != nil {
+	profilePath := filepath.Join(configs, profile.Alias+".conf")
+	if err := SecureSSHPath(profilePath, false); err != nil {
+		return err
+	}
+	existingProfile, err := os.ReadFile(profilePath)
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if err := AtomicSSHWrite(rootConfig, []byte(text), true); err != nil {
 		return err
 	}
-	body := fmt.Sprintf("Host %s\n    HostName %s\n    User %s\n    Port %d\n    IdentityFile %s\n    IdentitiesOnly yes\n", profile.Alias, profile.Hostname, profile.User, profile.Port, strconv.Quote(key))
-	return AtomicSSHWrite(filepath.Join(configs, profile.Alias+".conf"), []byte(body), true)
+	body := renderManagedSSHProfile(string(existingProfile), profile, key)
+	return AtomicSSHWrite(profilePath, []byte(body), true)
 }
 
 func CheckSSHProfileDestination(home string, profile SSHProfile) error {
@@ -320,30 +325,161 @@ func LoadSSHProfiles(home string) ([]SSHProfile, error) {
 	return profiles, nil
 }
 
-func ParseManagedSSHProfile(alias, content, expectedKey string) (SSHProfile, error) {
-	profile := SSHProfile{Alias: alias}
-	seen := map[string]bool{}
-	for _, line := range strings.Split(content, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
+func parseSSHDirective(line string) (string, string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return "", "", false
+	}
+	separator := strings.IndexAny(trimmed, " \t=")
+	if separator < 0 {
+		return trimmed, "", true
+	}
+	key := trimmed[:separator]
+	value := strings.TrimSpace(trimmed[separator:])
+	if strings.HasPrefix(value, "=") {
+		value = strings.TrimSpace(value[1:])
+	}
+	return key, value, true
+}
+
+func hostBlockMatchesAlias(value, alias string) bool {
+	for _, host := range strings.Fields(value) {
+		if host == alias {
+			return true
+		}
+	}
+	return false
+}
+
+func renderManagedSSHProfile(existing string, profile SSHProfile, key string) string {
+	canonical := fmt.Sprintf("Host %s\n    HostName %s\n    User %s\n    Port %d\n    IdentityFile %s\n    IdentitiesOnly yes\n", profile.Alias, profile.Hostname, profile.User, profile.Port, strconv.Quote(key))
+	if strings.TrimSpace(existing) == "" {
+		return canonical
+	}
+	lines := strings.Split(strings.TrimSuffix(existing, "\n"), "\n")
+	updated := map[string]bool{}
+	appendMissing := func(out []string) []string {
+		if !updated["hostname"] {
+			out = append(out, fmt.Sprintf("    HostName %s", profile.Hostname))
+		}
+		if !updated["user"] {
+			out = append(out, fmt.Sprintf("    User %s", profile.User))
+		}
+		if !updated["port"] {
+			out = append(out, fmt.Sprintf("    Port %d", profile.Port))
+		}
+		if !updated["identityfile"] {
+			out = append(out, fmt.Sprintf("    IdentityFile %s", strconv.Quote(key)))
+		}
+		if !updated["identitiesonly"] {
+			out = append(out, "    IdentitiesOnly yes")
+		}
+		return out
+	}
+
+	var out []string
+	inTargetBlock := false
+	foundTargetBlock := false
+	for _, line := range lines {
+		directive, value, ok := parseSSHDirective(line)
+		if !ok {
+			out = append(out, line)
 			continue
 		}
-		key := strings.ToLower(fields[0])
-		if seen[key] {
-			return SSHProfile{}, fmt.Errorf("duplicate %s in profile %q", key, alias)
-		}
-		seen[key] = true
-		value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), fields[0]))
-		switch key {
-		case "host":
-			if value != alias {
-				return SSHProfile{}, fmt.Errorf("Host mismatch in profile %q", alias)
+		lower := strings.ToLower(directive)
+		if lower == "host" || lower == "match" {
+			if inTargetBlock {
+				out = appendMissing(out)
+				inTargetBlock = false
 			}
+			if lower == "host" && !foundTargetBlock && hostBlockMatchesAlias(value, profile.Alias) {
+				inTargetBlock = true
+				foundTargetBlock = true
+			}
+			out = append(out, line)
+			continue
+		}
+		if !inTargetBlock {
+			out = append(out, line)
+			continue
+		}
+		switch lower {
 		case "hostname":
+			out = append(out, fmt.Sprintf("    HostName %s", profile.Hostname))
+			updated["hostname"] = true
+		case "user":
+			out = append(out, fmt.Sprintf("    User %s", profile.User))
+			updated["user"] = true
+		case "port":
+			out = append(out, fmt.Sprintf("    Port %d", profile.Port))
+			updated["port"] = true
+		case "identityfile":
+			if !updated["identityfile"] {
+				out = append(out, fmt.Sprintf("    IdentityFile %s", strconv.Quote(key)))
+				updated["identityfile"] = true
+			} else {
+				out = append(out, line)
+			}
+		case "identitiesonly":
+			out = append(out, "    IdentitiesOnly yes")
+			updated["identitiesonly"] = true
+		default:
+			out = append(out, line)
+		}
+	}
+	if inTargetBlock {
+		out = appendMissing(out)
+	}
+	if !foundTargetBlock {
+		return canonical
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+func ParseManagedSSHProfile(alias, content, expectedKey string) (SSHProfile, error) {
+	profile := SSHProfile{Alias: alias, Port: 22}
+	seen := map[string]bool{}
+	inTargetBlock := false
+	foundTargetBlock := false
+	for _, line := range strings.Split(content, "\n") {
+		directive, value, ok := parseSSHDirective(line)
+		if !ok {
+			continue
+		}
+		key := strings.ToLower(directive)
+		if key == "host" || key == "match" {
+			if key == "host" && hostBlockMatchesAlias(value, alias) {
+				if foundTargetBlock {
+					return SSHProfile{}, fmt.Errorf("duplicate host in profile %q", alias)
+				}
+				foundTargetBlock = true
+				inTargetBlock = true
+			} else {
+				inTargetBlock = false
+			}
+			continue
+		}
+		if !inTargetBlock {
+			continue
+		}
+		switch key {
+		case "hostname":
+			if seen[key] {
+				return SSHProfile{}, fmt.Errorf("duplicate %s in profile %q", key, alias)
+			}
+			seen[key] = true
 			profile.Hostname = value
 		case "user":
+			if seen[key] {
+				return SSHProfile{}, fmt.Errorf("duplicate %s in profile %q", key, alias)
+			}
+			seen[key] = true
 			profile.User = value
 		case "port":
+			if seen[key] {
+				return SSHProfile{}, fmt.Errorf("duplicate %s in profile %q", key, alias)
+			}
+			seen[key] = true
 			parsed, err := strconv.Atoi(value)
 			if err != nil {
 				return SSHProfile{}, fmt.Errorf("invalid port in profile %q", alias)
@@ -357,16 +493,18 @@ func ParseManagedSSHProfile(alias, content, expectedKey string) (SSHProfile, err
 				}
 				value = parsed
 			}
-			profile.IdentityPath = value
-		case "identitiesonly":
-			if !strings.EqualFold(value, "yes") {
-				return SSHProfile{}, fmt.Errorf("IdentitiesOnly must be yes in profile %q", alias)
+			if !seen[key] {
+				seen[key] = true
+				profile.IdentityPath = value
+			} else if value == expectedKey {
+				profile.IdentityPath = value
 			}
-		default:
-			return SSHProfile{}, fmt.Errorf("unsupported directive %q in profile %q", fields[0], alias)
 		}
 	}
-	for _, key := range []string{"host", "hostname", "user", "port", "identityfile", "identitiesonly"} {
+	if !foundTargetBlock {
+		return SSHProfile{}, fmt.Errorf("missing host %q in profile %q", alias, alias)
+	}
+	for _, key := range []string{"hostname", "user", "identityfile"} {
 		if !seen[key] {
 			return SSHProfile{}, fmt.Errorf("missing %s in profile %q", key, alias)
 		}

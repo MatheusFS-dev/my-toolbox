@@ -466,24 +466,115 @@ func TestSSHProfileSupportsHomePathWithSpaces(t *testing.T) {
 	}
 }
 
-func TestSSHProfileRejectsUnexpectedSSHDirective(t *testing.T) {
+func TestSSHProfileSupportsCustomDirectivesCommentsAndExtraHostBlocks(t *testing.T) {
+	home := t.TempDir()
+	profile := SSHProfile{Alias: "rasp", Hostname: "fe80::1%%enp5s0", User: "raspberry", Port: 22}
+	if err := SaveSSHProfile(home, profile); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(home, ".ssh", "ssh-tools", "keys", "rasp")
+	custom := fmt.Sprintf(`# Custom direct link profile
+Host rasp
+    HostName fe80::1%%%%enp5s0
+    AddressFamily inet6
+    HostKeyAlias 192.168.77.2
+    ServerAliveInterval=30
+    ProxyCommand ssh -W %%h:%%p bastion
+    User raspberry
+    Port 22
+    IdentityFile %q
+    IdentitiesOnly yes
+
+Host rasp-usb
+    HostName 192.168.77.2
+    User raspberry
+    Port 2222
+    IdentityFile %q
+    IdentitiesOnly yes
+`, key, key)
+	path := filepath.Join(home, ".ssh", "ssh-tools", "config.d", "rasp.conf")
+	if err := os.WriteFile(path, []byte(custom), 0600); err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := LoadSSHProfiles(home)
+	if err != nil {
+		t.Fatalf("LoadSSHProfiles returned error: %v", err)
+	}
+	if len(profiles) != 1 {
+		t.Fatalf("len(profiles) = %d, want 1", len(profiles))
+	}
+	got := profiles[0]
+	if got.Alias != "rasp" || got.Hostname != "fe80::1%%enp5s0" || got.User != "raspberry" || got.Port != 22 || got.IdentityPath != key {
+		t.Fatalf("profile = %#v", got)
+	}
+}
+
+func TestSSHProfileSavePreservesCustomDirectivesAndExtraBlocks(t *testing.T) {
+	home := t.TempDir()
+	initial := SSHProfile{Alias: "orangealvo", Hostname: "172.30.77.1", User: "orangepi", Port: 22}
+	if err := SaveSSHProfile(home, initial); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(home, ".ssh", "ssh-tools", "keys", "orangealvo")
+	custom := fmt.Sprintf(`# Managed with extra options
+Host orangealvo
+    HostName 172.30.77.1
+    HostKeyAlias orangealvo
+    AddressFamily inet
+    User orangepi
+    Port 22
+    IdentityFile %q
+    IdentitiesOnly yes
+
+Host orangealvo-alt
+    HostName 172.30.77.2
+    User orangepi
+`, key)
+	path := filepath.Join(home, ".ssh", "ssh-tools", "config.d", "orangealvo.conf")
+	if err := os.WriteFile(path, []byte(custom), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	updated := SSHProfile{Alias: "orangealvo", Hostname: "172.30.77.9", User: "admin", Port: 2222}
+	if err := SaveSSHProfile(home, updated); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{
+		"# Managed with extra options",
+		"HostName 172.30.77.9",
+		"HostKeyAlias orangealvo",
+		"AddressFamily inet",
+		"User admin",
+		"Port 2222",
+		"Host orangealvo-alt",
+		"HostName 172.30.77.2",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("saved config missing %q:\n%s", want, text)
+		}
+	}
+	profiles, err := LoadSSHProfiles(home)
+	if err != nil || len(profiles) != 1 || profiles[0].Hostname != "172.30.77.9" || profiles[0].User != "admin" || profiles[0].Port != 2222 {
+		t.Fatalf("reloaded profiles = %#v, %v", profiles, err)
+	}
+}
+
+func TestSSHProfileRejectsDamagedManagedProfile(t *testing.T) {
 	home := t.TempDir()
 	profile := SSHProfile{Alias: "lab", Hostname: "example.org", User: "dev", Port: 22}
 	if err := SaveSSHProfile(home, profile); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(home, ".ssh", "ssh-tools", "config.d", "lab.conf")
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
+	if err := os.WriteFile(path, []byte("Host wrong\n    HostName example.org\n    User dev\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.WriteString("    ProxyCommand dangerous-command\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadSSHProfiles(home); err == nil || !strings.Contains(err.Error(), "unsupported") {
-		t.Fatalf("expected damaged profile error, got %v", err)
+	if _, err := LoadSSHProfiles(home); err == nil || !strings.Contains(err.Error(), "missing host") {
+		t.Fatalf("expected missing host error, got %v", err)
 	}
 }
