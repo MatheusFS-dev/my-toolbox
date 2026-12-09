@@ -277,6 +277,7 @@ class Pair {
       connect('size-changed', () => this._changed(key))
       connect('position-changed', () => this._changed(key))
       connect('notify::appears-focused', () => this._focused(key))
+      connect('notify::minimized', () => this._minimized(key))
       // Unmaximizing at pairing time also notifies, so only a window that is now maximized unlinks.
       const stateChanged = () => {
         if (window.maximized_horizontally || window.maximized_vertically || window.fullscreen) this.unlink()
@@ -340,6 +341,17 @@ class Pair {
     const other = this._windows[key === 'code' ? 'terminal' : 'code']
     other.raise()
     window.raise()
+  }
+
+  // Minimizing or restoring one window does the same to the other. The other window's own
+  // notification then finds both states equal, so the sync never loops.
+  _minimized(key) {
+    if (!this._connections) return
+    const window = this._windows[key]
+    const other = this._windows[key === 'code' ? 'terminal' : 'code']
+    if (window.minimized === other.minimized) return
+    if (window.minimized) other.minimize()
+    else other.unminimize()
   }
 }
 

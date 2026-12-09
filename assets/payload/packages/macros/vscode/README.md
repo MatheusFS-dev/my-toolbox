@@ -26,7 +26,7 @@ The terminal starts at the selected workspace root and receives keyboard focus. 
 
 ## Smart pairing
 
-The `terminalBeside.smart` setting is on by default. It links the terminal and VS Code as a pair. Focusing or Alt-Tabbing to either window raises both, and resizing one window resizes the other. The link ends when either window closes, is maximized or made fullscreen, or is dragged away from the other.
+The `terminalBeside.smart` setting is on by default. It links the terminal and VS Code as a pair. Focusing or Alt-Tabbing to either window raises both, and resizing one window resizes the other. On Linux, minimizing or restoring either window does the same to the other. The link ends when either window closes, is maximized or made fullscreen, or is dragged away from the other.
 
 On Linux, smart pairing needs the Terminal Beside GNOME Shell extension, which the installer copies to `~/.local/share/gnome-shell/extensions/terminal-beside@matheusfs-dev` and enables. It supports GNOME Shell 46 on X11 and Wayland. The installer registers it, so after an install or update you only restart the shell: on X11 press Alt+F2, type `r`, and press Enter, and on Wayland log out and back in. If the extension is missing, Ctrl+Alt+S shows an error and moves no window. On X11, set `terminalBeside.smart` to `false` to place the windows once, without the extension, as in earlier versions. On Wayland, the extension is always required because X11 tools cannot see Wayland windows. Turning `terminalBeside.smart` off there places the windows once without linking them.
 

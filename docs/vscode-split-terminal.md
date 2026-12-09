@@ -29,7 +29,8 @@ Set `terminalBeside.terminalWidthPercent` in VS Code Settings to choose
 the terminal width as a percentage of the monitor work area (1–99). The default
 is one third. For example, set it to `40` for a 40% terminal and 60% VS Code.
 Smart pairing is controlled by `terminalBeside.smart` (default on). It links the
-terminal and VS Code so focusing either raises both and resizing one resizes the other.
+terminal and VS Code so focusing either raises both, minimizing or restoring either
+does the same to the other, and resizing one resizes the other.
 The installer installs the `terminal-beside@matheusfs-dev` GNOME Shell extension (GNOME 46,
 X11 and Wayland) to `~/.local/share/gnome-shell/extensions/` and enables it. After the first install
 or an update, restart the shell (on X11: Alt+F2, `r`, Enter; on Wayland: log out and back in). The installer registers

@@ -506,7 +506,9 @@ function fakeWindow(id, start, wayland) {
     if (resized) for (const h of handlers['size-changed'] ?? []) h()
   }
   return {
-    fullscreen: false, maximized_horizontally: false, maximized_vertically: false, appears_focused: false,
+    fullscreen: false, maximized_horizontally: false, maximized_vertically: false, appears_focused: false, minimized: false,
+    minimize() { this.minimized = true; for (const h of handlers['notify::minimized'] ?? []) h() },
+    unminimize() { this.minimized = false; for (const h of handlers['notify::minimized'] ?? []) h() },
     get_id: () => id,
     connect: (signal, handler) => { (handlers[signal] ??= []).push(handler); return handlers[signal].length },
     disconnect: () => {},
@@ -544,5 +546,20 @@ test('GNOME pairing puts a late Wayland terminal flush against the left edge', a
       code.ack()
       assert.deepEqual(code.get_frame_rect(), rect(800, 0, 1120, 1040), 'code follows a user resize')
     }
+  }
+})
+
+test('GNOME pairing minimizes and restores both windows together', async () => {
+  for (const [first, second] of [['code', 'terminal'], ['terminal', 'code']]) {
+    const windows = { code: fakeWindow(1, rect(0, 0, 1920, 1040), false), terminal: fakeWindow(2, rect(50, 50, 700, 500), false) }
+    const Extension = await loadGnomeExtension([windows.code, windows.terminal], () => 0)
+    const extension = new Extension()
+    extension._pairs = new Set()
+    extension._place(windows.code, windows.terminal, 'Right', 100 / 3, true)
+    windows[first].minimize()
+    assert.equal(windows[second].minimized, true, `minimizing ${first} minimizes ${second}`)
+    windows[first].unminimize()
+    assert.equal(windows[second].minimized, false, `restoring ${first} restores ${second}`)
+    assert.equal(extension._pairs.size, 1, 'pair stays linked')
   }
 })
