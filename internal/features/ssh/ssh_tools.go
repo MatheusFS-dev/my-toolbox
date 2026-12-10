@@ -26,6 +26,8 @@ type sshToolsSession struct {
 	reader       *bufio.Reader
 	execRun      func(string, ...string) error
 	execRunInput func(string, string, ...string) error
+	execOutput   func(string, ...string) ([]byte, error)
+	isRoot       func() bool
 	runProgram   func(tea.Model) (tea.Model, error)
 	output       io.Writer
 	errorOutput  io.Writer
@@ -74,11 +76,13 @@ func RunSSHTools(root, environment, platform string, input io.Reader, output, er
 
 func (session *sshToolsSession) runSSHTools() error {
 	for {
-		availability := ""
+		readAvailability := ""
+		privilegedAvailability := ""
 		if session.environment == "linux-native" {
-			availability = session.directAvailable()
+			readAvailability = session.directReadAvailable()
+			privilegedAvailability = session.directPrivilegedAvailable()
 		}
-		model := newSSHLauncher(session.environment, availability, 80, 24)
+		model := newSSHLauncher(session.environment, readAvailability, privilegedAvailability, 80, 24)
 		final, err := session.runUI(model)
 		if err != nil {
 			return err
@@ -95,6 +99,16 @@ func (session *sshToolsSession) runSSHTools() error {
 		}
 		if selected.action == "profiles" {
 			if err := session.runProfileDashboard(); err != nil {
+				return err
+			}
+			continue
+		}
+		if selected.action == "direct-status" {
+			if err := session.directStatus(); err != nil {
+				if errors.Is(err, protocol.ErrCancelled) {
+					_ = session.messages.Info("Cancelled; nothing changed.")
+					continue
+				}
 				return err
 			}
 			continue
@@ -413,11 +427,16 @@ func (session *sshToolsSession) helperPath() string {
 	return filepath.Join(session.root, "packages", "ssh_tools", "direct_link.py")
 }
 
-func (session *sshToolsSession) directAvailable() string {
-	for _, name := range []string{"python3", "sudo"} {
-		if _, err := exec.LookPath(name); err != nil {
-			return "Install " + name + " to manage direct Ethernet links."
-		}
+func (session *sshToolsSession) runningAsRoot() bool {
+	if session.isRoot != nil {
+		return session.isRoot()
+	}
+	return os.Geteuid() == 0
+}
+
+func (session *sshToolsSession) directReadAvailable() string {
+	if _, err := exec.LookPath("python3"); err != nil {
+		return "Install python3 to manage direct Ethernet links."
 	}
 	if _, err := os.Stat(session.helperPath()); err != nil {
 		return "Direct-link helper is missing from this toolbox installation."
@@ -425,14 +444,135 @@ func (session *sshToolsSession) directAvailable() string {
 	return ""
 }
 
+func (session *sshToolsSession) directPrivilegedAvailable() string {
+	if guidance := session.directReadAvailable(); guidance != "" {
+		return guidance
+	}
+	if !session.runningAsRoot() {
+		if _, err := exec.LookPath("sudo"); err != nil {
+			return "Install sudo to modify direct Ethernet links."
+		}
+	}
+	return ""
+}
+
+func (session *sshToolsSession) runHelper(action string) error {
+	if session.runningAsRoot() {
+		return session.run("python3", session.helperPath(), action)
+	}
+	return session.run("sudo", "python3", session.helperPath(), action)
+}
+
+func (session *sshToolsSession) runHelperInput(input, action string) error {
+	if session.runningAsRoot() {
+		return session.runInput(input, "python3", session.helperPath(), action)
+	}
+	return session.runInput(input, "sudo", "python3", session.helperPath(), action)
+}
+
+func (session *sshToolsSession) directStatus() error {
+	if session.environment != "linux-native" {
+		return fmt.Errorf("direct Ethernet status requires native Linux")
+	}
+	if guidance := session.directReadAvailable(); guidance != "" {
+		return fmt.Errorf("%s", guidance)
+	}
+	notice := ""
+	noticeIsError := false
+	for {
+		snapshot, err := session.loadDirectSnapshot()
+		if err != nil {
+			return err
+		}
+		canRunRepair := session.directPrivilegedAvailable() == ""
+		model := newSSHStatusView(snapshot, canRunRepair, notice, noticeIsError, 80, 24)
+		final, err := session.runUI(model)
+		if err != nil {
+			return err
+		}
+		selected, ok := final.(sshStatusView)
+		if !ok {
+			return fmt.Errorf("SSH status view returned invalid state")
+		}
+		switch selected.action {
+		case "":
+			return nil
+		case "refresh":
+			notice = ""
+			noticeIsError = false
+			continue
+		case "repair":
+			confirmed, err := session.confirm("Repair ssh-tools direct Ethernet configuration?", false)
+			if err != nil {
+				return err
+			}
+			if !confirmed {
+				notice = "Repair cancelled."
+				noticeIsError = false
+				continue
+			}
+			if err := session.messages.Info("Repairing direct Ethernet configuration..."); err != nil {
+				return err
+			}
+			if err := session.runHelper("repair"); err != nil {
+				if logErr := session.messages.Error(fmt.Sprintf("Direct-link repair failed: %v", err)); logErr != nil {
+					return logErr
+				}
+				returnToStatus, confirmErr := session.confirm("Return to status screen?", true)
+				if confirmErr != nil {
+					return confirmErr
+				}
+				if !returnToStatus {
+					return nil
+				}
+				notice = "Last repair failed; inspect checks below."
+				noticeIsError = true
+				continue
+			}
+			session.successes++
+			notice = "Repair completed. Configuration synced to disk."
+			noticeIsError = false
+		}
+	}
+}
+
+func (session *sshToolsSession) selectEthernetInterface() (string, error) {
+	for {
+		snapshot, err := session.loadDirectSnapshot()
+		if err != nil {
+			return "", err
+		}
+		model := newSSHInterfacePicker(snapshot, 80, 24)
+		final, err := session.runUI(model)
+		if err != nil {
+			return "", err
+		}
+		picked, ok := final.(sshInterfacePicker)
+		if !ok {
+			return "", fmt.Errorf("Ethernet interface picker returned invalid state")
+		}
+		switch picked.action {
+		case "refresh":
+			continue
+		case "select":
+			if picked.selected == "" {
+				return "", protocol.ErrCancelled
+			}
+			return picked.selected, nil
+		default:
+			return "", protocol.ErrCancelled
+		}
+	}
+}
+
 func (session *sshToolsSession) directSetup() error {
 	if session.environment != "linux-native" {
 		return fmt.Errorf("direct Ethernet links require native Linux")
 	}
-	if guidance := session.directAvailable(); guidance != "" {
+	if guidance := session.directPrivilegedAvailable(); guidance != "" {
 		return fmt.Errorf("%s", guidance)
 	}
-	iface, err := session.prompt("Ethernet interface", "", true)
+	iface, err := session.selectEthernetInterface()
 	if err != nil {
 		return err
 	}
@@ -458,7 +598,7 @@ func (session *sshToolsSession) directSetup() error {
 	if err := session.messages.Info("Saving rollback state and configuring direct Ethernet..."); err != nil {
 		return err
 	}
-	if err := session.runInput(string(config), "sudo", "python3", session.helperPath(), "setup"); err != nil {
+	if err := session.runHelperInput(string(config), "setup"); err != nil {
 		return fmt.Errorf("direct-link setup failed: %w", err)
 	}
 	return nil
@@ -468,7 +608,7 @@ func (session *sshToolsSession) directUndo() error {
 	if session.environment != "linux-native" {
 		return fmt.Errorf("direct Ethernet links require native Linux")
 	}
-	if guidance := session.directAvailable(); guidance != "" {
+	if guidance := session.directPrivilegedAvailable(); guidance != "" {
 		return fmt.Errorf("%s", guidance)
 	}
 	confirmed, err := session.confirm("Undo toolbox direct-link setup?", false)
@@ -481,14 +621,14 @@ func (session *sshToolsSession) directUndo() error {
 	if err := session.messages.Info("Restoring direct-link configuration..."); err != nil {
 		return err
 	}
-	return session.run("sudo", "python3", session.helperPath(), "undo")
+	return session.runHelper("undo")
 }
 
 func (session *sshToolsSession) updateDirectMonitor(action string) error {
 	if session.environment != "linux-native" {
 		return fmt.Errorf("status monitor requires native Linux")
 	}
-	if guidance := session.directAvailable(); guidance != "" {
+	if guidance := session.directPrivilegedAvailable(); guidance != "" {
 		return fmt.Errorf("%s", guidance)
 	}
 	label := map[string]string{"install-status": "Install", "uninstall-status": "Remove"}[action]
@@ -505,7 +645,7 @@ func (session *sshToolsSession) updateDirectMonitor(action string) error {
 	if err := session.messages.Info("Updating direct-link status monitor..."); err != nil {
 		return err
 	}
-	return session.run("sudo", "python3", session.helperPath(), action)
+	return session.runHelper(action)
 }
 
 func RunSSHStatusDisplay(root string, output, errorOutput io.Writer) int {

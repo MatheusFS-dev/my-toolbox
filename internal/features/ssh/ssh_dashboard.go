@@ -106,3 +106,40 @@ func sshFit(value string, width int) string {
 	}
 	return string([]rune(value)[:width-1]) + "…"
 }
+
+func sshWrap(value string, width int) []string {
+	if width < 1 {
+		return []string{""}
+	}
+	words := strings.Fields(value)
+	if len(words) == 0 {
+		return []string{""}
+	}
+	var lines []string
+	current := ""
+	for _, word := range words {
+		wordRunes := []rune(word)
+		if current == "" {
+			for len(wordRunes) > width {
+				lines = append(lines, string(wordRunes[:width]))
+				wordRunes = wordRunes[width:]
+			}
+			current = string(wordRunes)
+			continue
+		}
+		if utf8.RuneCountInString(current)+1+len(wordRunes) <= width {
+			current += " " + word
+			continue
+		}
+		lines = append(lines, current)
+		for len(wordRunes) > width {
+			lines = append(lines, string(wordRunes[:width]))
+			wordRunes = wordRunes[width:]
+		}
+		current = string(wordRunes)
+	}
+	if current != "" {
+		lines = append(lines, current)
+	}
+	return lines
+}

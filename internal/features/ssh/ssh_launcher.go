@@ -21,16 +21,25 @@ type sshLauncher struct {
 	availability string
 }
 
-func newSSHLauncher(environment, availability string, width, height int) sshLauncher {
+func newSSHLauncher(environment, readAvailability, privilegedAvailability string, width, height int) sshLauncher {
 	entries := []sshLauncherEntry{{label: "Manage passwordless SSH profiles", action: "profiles"}}
+	availability := readAvailability
+	if availability == "" {
+		availability = privilegedAvailability
+	}
 	if environment == "linux-native" {
+		entries = append(entries, sshLauncherEntry{
+			label:    "Direct Ethernet status & diagnostics",
+			action:   "direct-status",
+			disabled: readAvailability != "",
+		})
 		for _, entry := range []sshLauncherEntry{
 			{label: "Set up direct Ethernet", action: "direct-setup"},
 			{label: "Undo direct Ethernet setup", action: "direct-undo"},
 			{label: "Install desktop-login status monitor", action: "monitor-install"},
 			{label: "Remove desktop-login status monitor", action: "monitor-remove"},
 		} {
-			entry.disabled = availability != ""
+			entry.disabled = privilegedAvailability != ""
 			entries = append(entries, entry)
 		}
 	}

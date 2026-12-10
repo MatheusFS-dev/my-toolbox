@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -145,12 +146,13 @@ func TestSSHDashboardNavigationAndWSL(t *testing.T) {
 }
 
 func TestSSHLauncherRendersPlatformActions(t *testing.T) {
-	linux := newSSHLauncher("linux-native", "", 80, 24)
+	linux := newSSHLauncher("linux-native", "", "", 80, 24)
 	if !linux.View().AltScreen {
 		t.Fatal("launcher does not use the alternate screen")
 	}
 	for _, action := range []string{
 		"Manage passwordless SSH profiles",
+		"Direct Ethernet status & diagnostics",
 		"Set up direct Ethernet",
 		"Undo direct Ethernet setup",
 		"Install desktop-login status monitor",
@@ -161,11 +163,11 @@ func TestSSHLauncherRendersPlatformActions(t *testing.T) {
 		}
 	}
 
-	wsl := newSSHLauncher("linux-wsl", "", 80, 24)
+	wsl := newSSHLauncher("linux-wsl", "", "", 80, 24)
 	if !strings.Contains(wsl.View().Content, "Manage passwordless SSH profiles") {
 		t.Fatalf("WSL launcher = %q", wsl.View().Content)
 	}
-	for _, action := range []string{"direct Ethernet", "status monitor"} {
+	for _, action := range []string{"direct Ethernet", "Direct Ethernet", "status monitor"} {
 		if strings.Contains(wsl.View().Content, action) {
 			t.Fatalf("WSL launcher exposes %q: %q", action, wsl.View().Content)
 		}
@@ -173,8 +175,8 @@ func TestSSHLauncherRendersPlatformActions(t *testing.T) {
 }
 
 func TestSSHLauncherKeyboardSelectionAndQuit(t *testing.T) {
-	model := newSSHLauncher("linux-native", "", 80, 24)
-	for range 3 {
+	model := newSSHLauncher("linux-native", "", "", 80, 24)
+	for range 4 {
 		updated, _ := model.Update(tea.KeyPressMsg{Code: 'j'})
 		model = updated.(sshLauncher)
 	}
@@ -189,7 +191,7 @@ func TestSSHLauncherKeyboardSelectionAndQuit(t *testing.T) {
 		{Code: tea.KeyEscape},
 		{Code: 'c', Mod: tea.ModCtrl},
 	} {
-		model = newSSHLauncher("linux-native", "", 80, 24)
+		model = newSSHLauncher("linux-native", "", "", 80, 24)
 		updated, command := model.Update(key)
 		if updated.(sshLauncher).action != "" || command == nil {
 			t.Fatalf("key %#v did not quit cleanly", key)
@@ -198,7 +200,7 @@ func TestSSHLauncherKeyboardSelectionAndQuit(t *testing.T) {
 }
 
 func TestSSHLauncherDisablesUnavailableDirectActions(t *testing.T) {
-	model := newSSHLauncher("linux-native", "Install Python 3 to manage direct Ethernet links.", 80, 24)
+	model := newSSHLauncher("linux-native", "Install Python 3 to manage direct Ethernet links.", "Install Python 3 to manage direct Ethernet links.", 80, 24)
 	if !strings.Contains(model.View().Content, "Install Python 3") {
 		t.Fatalf("missing remediation: %q", model.View().Content)
 	}
@@ -206,6 +208,110 @@ func TestSSHLauncherDisablesUnavailableDirectActions(t *testing.T) {
 	updated, _ = updated.(sshLauncher).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if updated.(sshLauncher).action != "" {
 		t.Fatalf("disabled action = %q", updated.(sshLauncher).action)
+	}
+}
+
+func TestSSHLauncherDecouplesReadOnlyStatusFromSudo(t *testing.T) {
+	model := newSSHLauncher("linux-native", "", "Install sudo to modify direct Ethernet links.", 80, 24)
+	content := model.View().Content
+	if !strings.Contains(content, "Install sudo to modify direct Ethernet links.") {
+		t.Fatalf("missing privileged availability hint: %q", content)
+	}
+	if strings.Index(content, "Direct Ethernet status & diagnostics") > strings.Index(content, "Set up direct Ethernet") {
+		t.Fatalf("status entry should appear before setup: %q", content)
+	}
+	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	updated, _ = updated.(sshLauncher).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if updated.(sshLauncher).action != "direct-status" {
+		t.Fatalf("expected direct-status enabled without sudo, got %q", updated.(sshLauncher).action)
+	}
+
+	model = newSSHLauncher("linux-native", "", "Install sudo to modify direct Ethernet links.", 80, 24)
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	updated, _ = updated.(sshLauncher).Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	updated, _ = updated.(sshLauncher).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if updated.(sshLauncher).action != "" {
+		t.Fatalf("expected direct-setup disabled without sudo, got %q", updated.(sshLauncher).action)
+	}
+}
+
+func TestLoadDirectSnapshotParsesExtendedSchema(t *testing.T) {
+	root := t.TempDir()
+	helper := filepath.Join(root, "packages", "ssh_tools", "direct_link.py")
+	var gotCmd []string
+	session := sshToolsSession{
+		root: root,
+		execOutput: func(command string, arguments ...string) ([]byte, error) {
+			gotCmd = append([]string{command}, arguments...)
+			return []byte(`{
+				"protocol_version": 1,
+				"available": true,
+				"config": {"interface": "eth0", "subnet": "172.30.77.0/24", "address": "172.30.77.1"},
+				"runtime": {"active": true, "dnsmasq": true, "ssh_server": true, "firewall": "ufw"},
+				"interfaces": ["eth0"],
+				"interface_details": [{"name": "eth0", "carrier": "up", "operstate": "up", "addresses": ["172.30.77.1/24"], "has_gateway": false, "nm_state": "connected", "nm_connection": "ssh-tools-direct-link", "eligible": false, "reason": "already managed by ssh-tools", "remediation": "Undo first"}],
+				"missing_dependencies": [],
+				"status_monitor": {"installed": true},
+				"distro": {"id": "armbian", "pkg_manager": "apt"},
+				"dhcp_range": {"first": "172.30.77.100", "last": "172.30.77.200"},
+				"leases": [{"ip": "172.30.77.142", "mac": "aa:bb:cc:dd:ee:ff", "hostname": "orangepi", "expires": 1796999999}],
+				"checks": [{"id": "nm_profile", "status": "ok", "label": "NetworkManager profile loaded", "detail": "", "remediation": "", "repairable": false}],
+				"issues": [],
+				"setup_blockers": [{"id": "already_configured", "message": "Already configured", "remediation": "Undo first"}],
+				"can_repair": false
+			}`), nil
+		},
+	}
+	snap, err := session.loadDirectSnapshot()
+	if err != nil {
+		t.Fatalf("loadDirectSnapshot error: %v", err)
+	}
+	if !reflect.DeepEqual(gotCmd, []string{"python3", helper, "snapshot"}) {
+		t.Fatalf("cmd = %#v", gotCmd)
+	}
+	if snap.Config == nil || snap.Config.Interface != "eth0" || snap.Distro.PkgManager != "apt" ||
+		snap.DHCPRange == nil || snap.DHCPRange.First != "172.30.77.100" ||
+		len(snap.Leases) != 1 || snap.Leases[0].Hostname != "orangepi" ||
+		len(snap.InterfaceDetails) != 1 || len(snap.Checks) != 1 || len(snap.SetupBlockers) != 1 {
+		t.Fatalf("snapshot = %#v", snap)
+	}
+}
+
+func TestSSHDirectHelperSkipsSudoWhenRoot(t *testing.T) {
+	var output bytes.Buffer
+	root := t.TempDir()
+	helper := filepath.Join(root, "packages", "ssh_tools", "direct_link.py")
+	if err := os.MkdirAll(filepath.Dir(helper), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(helper, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	session := sshToolsSession{
+		root: root, environment: "linux-native", input: strings.NewReader("y\n"),
+		messages: terminaloutput.New(&output, "ssh-tools", nil, terminaloutput.ColorModeNever),
+		isRoot:   func() bool { return true },
+		execRun: func(command string, arguments ...string) error {
+			calls = append(calls, append([]string{command}, arguments...))
+			return nil
+		},
+	}
+	if err := session.directUndo(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(calls[0], []string{"python3", helper, "undo"}) {
+		t.Fatalf("root call = %#v, want python3 without sudo", calls[0])
+	}
+
+	session.isRoot = func() bool { return false }
+	session.input = strings.NewReader("y\n")
+	session.reader = nil
+	if err := session.directUndo(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(calls[1], []string{"sudo", "python3", helper, "undo"}) {
+		t.Fatalf("non-root call = %#v, want sudo python3", calls[1])
 	}
 }
 
@@ -310,8 +416,11 @@ func TestSSHToolsSuccessfulDirectSetupReportsOneSuccess(t *testing.T) {
 	}
 	var setupInput string
 	session := sshToolsSession{
-		root: root, environment: "linux-native", home: t.TempDir(), input: strings.NewReader("eth0\n\n\ny\n"),
+		root: root, environment: "linux-native", home: t.TempDir(), input: strings.NewReader("\n\ny\n"),
 		output: &output, errorOutput: &bytes.Buffer{}, messages: terminaloutput.New(&output, "ssh-tools", nil, terminaloutput.ColorModeNever),
+		execOutput: func(command string, arguments ...string) ([]byte, error) {
+			return []byte(`{"protocol_version":1,"interface_details":[{"name":"eth0","carrier":"up","eligible":true}]}`), nil
+		},
 		execRunInput: func(input, command string, arguments ...string) error {
 			setupInput = input
 			return nil
@@ -319,19 +428,24 @@ func TestSSHToolsSuccessfulDirectSetupReportsOneSuccess(t *testing.T) {
 	}
 	launcherCalls := 0
 	session.runProgram = func(model tea.Model) (tea.Model, error) {
-		if _, ok := model.(sshLauncher); !ok {
+		switch model.(type) {
+		case sshLauncher:
+			launcherCalls++
+			if launcherCalls == 1 {
+				return sshLauncher{action: "direct-setup"}, nil
+			}
+			return sshLauncher{}, nil
+		case sshInterfacePicker:
+			return sshInterfacePicker{action: "select", selected: "eth0"}, nil
+		default:
 			return nil, fmt.Errorf("unexpected model %T", model)
 		}
-		launcherCalls++
-		if launcherCalls == 1 {
-			return sshLauncher{action: "direct-setup"}, nil
-		}
-		return sshLauncher{}, nil
 	}
 	if err := session.runSSHTools(); err != nil {
 		t.Fatal(err)
 	}
 	if session.successes != 1 || !strings.Contains(setupInput, `"interface":"eth0"`) ||
+		strings.Contains(output.String(), "Ethernet interface (required)") ||
 		!strings.Contains(output.String(), "SUCCESS] Completed 1 SSH operation(s).") {
 		t.Fatalf("successes = %d, setup input = %q, output = %q", session.successes, setupInput, output.String())
 	}
@@ -351,8 +465,18 @@ func TestSSHDirectActionsRunMatchingHelperCommands(t *testing.T) {
 	}
 	session := sshToolsSession{
 		root: root, environment: "linux-native",
-		input:    strings.NewReader("eth0\n\n\ny\n"),
+		input:    strings.NewReader("\n\ny\n"),
 		messages: terminaloutput.New(&output, "ssh-tools", nil, terminaloutput.ColorModeNever),
+		isRoot:   func() bool { return false },
+		execOutput: func(command string, arguments ...string) ([]byte, error) {
+			return []byte(`{"protocol_version":1,"interface_details":[{"name":"eth0","carrier":"up","eligible":true}]}`), nil
+		},
+		runProgram: func(model tea.Model) (tea.Model, error) {
+			if _, ok := model.(sshInterfacePicker); !ok {
+				return nil, fmt.Errorf("unexpected model %T", model)
+			}
+			return sshInterfacePicker{action: "select", selected: "eth0"}, nil
+		},
 		execRun: func(command string, arguments ...string) error {
 			calls = append(calls, append([]string{command}, arguments...))
 			return nil
@@ -393,6 +517,367 @@ func TestSSHDirectActionsRunMatchingHelperCommands(t *testing.T) {
 				t.Fatalf("call = %#v, want helper action %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestSSHInterfacePickerSelectsEligibleAndBlocksIneligible(t *testing.T) {
+	snap := DirectLinkSnapshot{
+		InterfaceDetails: []DirectInterface{
+			{Name: "eth0", Carrier: "down", Eligible: true},
+			{Name: "enp5s0", Carrier: "up", Addresses: []string{"192.168.1.40/24"}, HasGateway: true, Eligible: false, Reason: "has default gateway", Remediation: "Choose a spare Ethernet interface."},
+		},
+	}
+	model := newSSHInterfacePicker(snap, 80, 24)
+	view := model.View()
+	if !view.AltScreen {
+		t.Fatal("interface picker does not use alternate screen")
+	}
+	for _, want := range []string{"DIRECT ETHERNET SETUP - SELECT INTERFACE", "eth0", "no carrier", "ready", "enp5s0", "192.168.1.40/24", "has default gateway"} {
+		if !strings.Contains(view.Content, want) {
+			t.Fatalf("picker view missing %q:\n%s", want, view.Content)
+		}
+	}
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	updated, _ = updated.(sshInterfacePicker).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	picker := updated.(sshInterfacePicker)
+	if picker.action != "" || picker.selected != "" {
+		t.Fatalf("ineligible interface should not be selectable: action=%q selected=%q", picker.action, picker.selected)
+	}
+	if !strings.Contains(picker.View().Content, "Choose a spare Ethernet interface.") {
+		t.Fatalf("missing ineligible remediation feedback:\n%s", picker.View().Content)
+	}
+
+	updated, _ = picker.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	updated, cmd := updated.(sshInterfacePicker).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	picker = updated.(sshInterfacePicker)
+	if picker.action != "select" || picker.selected != "eth0" || cmd == nil {
+		t.Fatalf("expected eth0 selection, got action=%q selected=%q", picker.action, picker.selected)
+	}
+}
+
+func TestSSHInterfacePickerShowsGlobalSetupBlockers(t *testing.T) {
+	snap := DirectLinkSnapshot{
+		InterfaceDetails: []DirectInterface{{Name: "eth0", Carrier: "up", Eligible: true}},
+		SetupBlockers: []DirectBlocker{
+			{ID: "dnsmasq_unit", Message: "dnsmasq.service unit missing (only dnsmasq-base found)", Remediation: "sudo apt update && sudo apt install -y dnsmasq"},
+		},
+	}
+	model := newSSHInterfacePicker(snap, 80, 24)
+	content := model.View().Content
+	for _, want := range []string{"dnsmasq.service unit missing", "sudo apt update && sudo apt install -y dnsmasq"} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("missing blocker text %q:\n%s", want, content)
+		}
+	}
+	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	picker := updated.(sshInterfacePicker)
+	if picker.action != "" || picker.selected != "" {
+		t.Fatalf("global blocker should prevent selecting interface: action=%q selected=%q", picker.action, picker.selected)
+	}
+}
+
+func TestSSHInterfacePickerRefreshCancelEmptyAndNarrowViewport(t *testing.T) {
+	empty := newSSHInterfacePicker(DirectLinkSnapshot{}, 24, 12)
+	content := empty.View().Content
+	if !strings.Contains(content, "No hardware Ethernet") {
+		t.Fatalf("empty picker view = %q", content)
+	}
+	if len(strings.Split(content, "\n")) > 12 {
+		t.Fatalf("narrow viewport overflowed height 12: %d lines", len(strings.Split(content, "\n")))
+	}
+
+	updated, cmd := empty.Update(tea.KeyPressMsg{Code: 'r'})
+	if updated.(sshInterfacePicker).action != "refresh" || cmd == nil {
+		t.Fatalf("expected refresh action, got %q", updated.(sshInterfacePicker).action)
+	}
+
+	for _, key := range []tea.KeyPressMsg{{Code: 'q'}, {Code: tea.KeyEscape}, {Code: 'c', Mod: tea.ModCtrl}} {
+		updated, cmd := empty.Update(key)
+		if updated.(sshInterfacePicker).action != "" || cmd == nil {
+			t.Fatalf("key %#v did not cancel cleanly", key)
+		}
+	}
+}
+
+func TestSSHStatusViewRendersSummaryChecksLeasesFixesAndFooter(t *testing.T) {
+	snap := DirectLinkSnapshot{
+		Config:    &DirectConfig{Interface: "eth0", Subnet: "172.30.77.0/24", Address: "172.30.77.1"},
+		DHCPRange: &DirectDHCPRange{First: "172.30.77.100", Last: "172.30.77.200"},
+		Leases:    []DirectLease{{IP: "172.30.77.142", MAC: "aa:bb:cc:dd:ee:ff", Hostname: "orangepi"}},
+		StatusMonitor: DirectStatusMonitor{Installed: true},
+		Checks: []DirectCheck{
+			{ID: "nm_profile", Status: "ok", Label: "NetworkManager profile loaded (autoconnect on)"},
+			{ID: "dnsmasq_dropin", Status: "warn", Label: "dnsmasq boot-retry drop-in not installed", Remediation: "Press f to repair owned config.", Repairable: true},
+			{ID: "dnsmasq_unit", Status: "fail", Label: "dnsmasq.service unit missing (only dnsmasq-base found)", Detail: "binary at /usr/sbin/dnsmasq", Remediation: "sudo apt update && sudo apt install -y dnsmasq"},
+			{ID: "dnsmasq_dup", Status: "warn", Label: "duplicate fix check", Remediation: "sudo apt update && sudo apt install -y dnsmasq"},
+			{ID: "firewall", Status: "info", Label: "UFW status requires sudo to inspect"},
+		},
+		CanRepair: true,
+	}
+
+	model := newSSHStatusView(snap, true, "Repair completed.", false, 90, 30)
+	view := model.View()
+	if !view.AltScreen {
+		t.Fatal("status view does not use alternate screen")
+	}
+	content := view.Content
+	for _, want := range []string{
+		"DIRECT ETHERNET STATUS",
+		"Repair completed.",
+		"eth0",
+		"172.30.77.1/24",
+		"172.30.77.100-172.30.77.200",
+		"172.30.77.142",
+		"aa:bb:cc:dd:ee:ff",
+		"orangepi",
+		"installed",
+		"[OK]",
+		"[WARN]",
+		"[FAIL]",
+		"[INFO]",
+		"Suggested fix",
+		"sudo apt update && sudo apt install -y dnsmasq",
+		"f repair owned config",
+	} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("status view missing %q:\n%s", want, content)
+		}
+	}
+	if strings.Count(content, "sudo apt update && sudo apt install -y dnsmasq") != 1 {
+		t.Fatalf("expected deduplicated remediation command:\n%s", content)
+	}
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: 'f'})
+	if updated.(sshStatusView).action != "repair" || cmd == nil {
+		t.Fatalf("expected repair action on f, got %q", updated.(sshStatusView).action)
+	}
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'r'})
+	if updated.(sshStatusView).action != "refresh" || cmd == nil {
+		t.Fatalf("expected refresh action on r, got %q", updated.(sshStatusView).action)
+	}
+	for _, key := range []tea.KeyPressMsg{{Code: 'q'}, {Code: tea.KeyEscape}, {Code: 'c', Mod: tea.ModCtrl}} {
+		updated, cmd = model.Update(key)
+		if updated.(sshStatusView).action != "" || cmd == nil {
+			t.Fatalf("key %#v did not exit status view cleanly", key)
+		}
+	}
+
+	noRepair := newSSHStatusView(snap, false, "", false, 90, 30)
+	if strings.Contains(noRepair.View().Content, "f repair owned config") {
+		t.Fatalf("repair hint should be hidden when privileged unavailable:\n%s", noRepair.View().Content)
+	}
+	updated, _ = noRepair.Update(tea.KeyPressMsg{Code: 'f'})
+	if updated.(sshStatusView).action != "" {
+		t.Fatalf("f should be ignored when repair unavailable, got %q", updated.(sshStatusView).action)
+	}
+
+	unconfigured := newSSHStatusView(DirectLinkSnapshot{}, false, "", false, 24, 12)
+	narrow := unconfigured.View().Content
+	if !strings.Contains(narrow, "Not configured") {
+		t.Fatalf("unconfigured view = %q", narrow)
+	}
+	if len(strings.Split(narrow, "\n")) > 12 {
+		t.Fatalf("narrow status view overflowed height 12: %d lines", len(strings.Split(narrow, "\n")))
+	}
+}
+
+func TestSSHDirectStatusReadOnlyRefreshAndNoSuccessIncrement(t *testing.T) {
+	var output bytes.Buffer
+	root := t.TempDir()
+	helper := filepath.Join(root, "packages", "ssh_tools", "direct_link.py")
+	if err := os.MkdirAll(filepath.Dir(helper), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(helper, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	snapshotCalls := 0
+	statusCalls := 0
+	launcherCalls := 0
+	session := sshToolsSession{
+		root: root, environment: "linux-native", home: t.TempDir(),
+		output: &output, errorOutput: &bytes.Buffer{},
+		messages: terminaloutput.New(&output, "ssh-tools", nil, terminaloutput.ColorModeNever),
+		execOutput: func(command string, arguments ...string) ([]byte, error) {
+			snapshotCalls++
+			return []byte(`{"protocol_version":1,"can_repair":false}`), nil
+		},
+		runProgram: func(model tea.Model) (tea.Model, error) {
+			switch model.(type) {
+			case sshLauncher:
+				launcherCalls++
+				if launcherCalls == 1 {
+					return sshLauncher{action: "direct-status"}, nil
+				}
+				return sshLauncher{}, nil
+			case sshStatusView:
+				statusCalls++
+				if statusCalls == 1 {
+					return sshStatusView{action: "refresh"}, nil
+				}
+				return sshStatusView{}, nil
+			default:
+				return nil, fmt.Errorf("unexpected model %T", model)
+			}
+		},
+	}
+	if err := session.runSSHTools(); err != nil {
+		t.Fatal(err)
+	}
+	if snapshotCalls != 2 || session.successes != 0 ||
+		!strings.Contains(output.String(), "No changes made.") || strings.Contains(output.String(), "SUCCESS") {
+		t.Fatalf("snapshotCalls=%d successes=%d output=%q", snapshotCalls, session.successes, output.String())
+	}
+}
+
+func TestSSHDirectStatusRepairSuccessFailureAndCancel(t *testing.T) {
+	makeSession := func(input string, repairErr error) (*sshToolsSession, *bytes.Buffer, *[]string, *int) {
+		var output bytes.Buffer
+		root := t.TempDir()
+		helper := filepath.Join(root, "packages", "ssh_tools", "direct_link.py")
+		if err := os.MkdirAll(filepath.Dir(helper), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(helper, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+		var notices []string
+		repairRuns := 0
+		statusCalls := 0
+		session := &sshToolsSession{
+			root: root, environment: "linux-native", input: strings.NewReader(input),
+			output: &output, errorOutput: &bytes.Buffer{},
+			messages: terminaloutput.New(&output, "ssh-tools", nil, terminaloutput.ColorModeNever),
+			isRoot:   func() bool { return false },
+			execOutput: func(command string, arguments ...string) ([]byte, error) {
+				return []byte(`{"protocol_version":1,"can_repair":true}`), nil
+			},
+			execRun: func(command string, arguments ...string) error {
+				repairRuns++
+				return repairErr
+			},
+			runProgram: func(model tea.Model) (tea.Model, error) {
+				view, ok := model.(sshStatusView)
+				if !ok {
+					return nil, fmt.Errorf("unexpected model %T", model)
+				}
+				notices = append(notices, view.notice)
+				statusCalls++
+				if statusCalls == 1 {
+					return sshStatusView{action: "repair"}, nil
+				}
+				return sshStatusView{}, nil
+			},
+		}
+		return session, &output, &notices, &repairRuns
+	}
+
+	t.Run("success", func(t *testing.T) {
+		session, _, notices, repairRuns := makeSession("y\n", nil)
+		if err := session.directStatus(); err != nil {
+			t.Fatal(err)
+		}
+		if *repairRuns != 1 || session.successes != 1 || len(*notices) != 2 || !strings.Contains((*notices)[1], "Repair completed") {
+			t.Fatalf("repairRuns=%d successes=%d notices=%#v", *repairRuns, session.successes, *notices)
+		}
+	})
+
+	t.Run("failure", func(t *testing.T) {
+		session, output, _, repairRuns := makeSession("y\nn\n", fmt.Errorf("dnsmasq failed"))
+		if err := session.directStatus(); err != nil {
+			t.Fatal(err)
+		}
+		if *repairRuns != 1 || session.successes != 0 ||
+			!strings.Contains(output.String(), "ERROR]") ||
+			!strings.Contains(output.String(), "Return to status screen? [Y/n] (default: Y)") {
+			t.Fatalf("repairRuns=%d successes=%d output=%q", *repairRuns, session.successes, output.String())
+		}
+	})
+
+	t.Run("cancel", func(t *testing.T) {
+		session, _, notices, repairRuns := makeSession("n\n", nil)
+		if err := session.directStatus(); err != nil {
+			t.Fatal(err)
+		}
+		if *repairRuns != 0 || session.successes != 0 || len(*notices) != 2 || (*notices)[1] != "Repair cancelled." {
+			t.Fatalf("repairRuns=%d successes=%d notices=%#v", *repairRuns, session.successes, *notices)
+		}
+	})
+}
+
+var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+func stripANSI(text string) string {
+	return ansiEscapePattern.ReplaceAllString(text, "")
+}
+
+func TestSSHStatusViewWrapsLongRemediationAndScrollsAt80x24(t *testing.T) {
+	longCmd := "sudo systemctl unmask NetworkManager && sudo systemctl enable --now NetworkManager"
+	var checks []DirectCheck
+	for i := 1; i <= 14; i++ {
+		checks = append(checks, DirectCheck{
+			ID:     fmt.Sprintf("check_%02d", i),
+			Status: "ok",
+			Label:  fmt.Sprintf("Health check number %02d passed", i),
+		})
+	}
+	checks[0] = DirectCheck{
+		ID:          "networkmanager",
+		Status:      "fail",
+		Label:       "NetworkManager.service is masked",
+		Remediation: longCmd,
+	}
+	snap := DirectLinkSnapshot{
+		Config:        &DirectConfig{Interface: "eth0", Subnet: "172.30.77.0/24", Address: "172.30.77.1"},
+		DHCPRange:     &DirectDHCPRange{First: "172.30.77.100", Last: "172.30.77.200"},
+		StatusMonitor: DirectStatusMonitor{Installed: true},
+		Checks:        checks,
+		CanRepair:     true,
+	}
+
+	model := newSSHStatusView(snap, true, "Repair notice", false, 80, 24)
+	content := model.View().Content
+	if len(strings.Split(content, "\n")) > 24 {
+		t.Fatalf("80x24 view overflowed 24 lines: %d", len(strings.Split(content, "\n")))
+	}
+	if !strings.Contains(content, "Suggested fix") {
+		t.Fatalf("80x24 status view clipped Suggested fix:\n%s", content)
+	}
+	if strings.Contains(content, "…") {
+		t.Fatalf("long remediation command was truncated with ellipsis instead of wrapped:\n%s", content)
+	}
+	normalized := strings.Join(strings.Fields(stripANSI(content)), " ")
+	if !strings.Contains(normalized, longCmd) {
+		t.Fatalf("wrapped status view did not preserve full command %q:\n%s", longCmd, content)
+	}
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: 'j'})
+	for range 12 {
+		updated, _ = updated.(sshStatusView).Update(tea.KeyPressMsg{Code: 'j'})
+	}
+	scrolled := updated.(sshStatusView).View().Content
+	if !strings.Contains(scrolled, "Health check number 14 passed") {
+		t.Fatalf("scrolling down did not reveal bottom health check:\n%s", scrolled)
+	}
+}
+
+func TestSSHInterfacePickerWrapsLongBlockerRemediationAt80x24(t *testing.T) {
+	longFix := "sudo systemctl unmask NetworkManager && sudo systemctl enable --now NetworkManager"
+	snap := DirectLinkSnapshot{
+		InterfaceDetails: []DirectInterface{{Name: "eth0", Carrier: "up", Eligible: true}},
+		SetupBlockers: []DirectBlocker{
+			{ID: "networkmanager", Message: "NetworkManager.service is masked", Remediation: longFix},
+		},
+	}
+	model := newSSHInterfacePicker(snap, 80, 24)
+	content := model.View().Content
+	if strings.Contains(content, "…") {
+		t.Fatalf("picker truncated remediation command instead of wrapping:\n%s", content)
+	}
+	normalized := strings.Join(strings.Fields(stripANSI(content)), " ")
+	if !strings.Contains(normalized, longFix) {
+		t.Fatalf("picker did not preserve full remediation command %q:\n%s", longFix, content)
 	}
 }
 
