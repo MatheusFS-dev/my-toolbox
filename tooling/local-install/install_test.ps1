@@ -64,13 +64,18 @@ try {
         param(
             [string]$Uri
         )
-        return [pscustomobject]@{ tag_name = 'v0.1.5' }
+        throw '403 API rate limit exceeded'
     }
     function Invoke-WebRequest {
         param(
             [string]$Uri,
-            [string]$OutFile
+            [string]$OutFile,
+            [string]$Method,
+            [switch]$UseBasicParsing
         )
+        if ($Uri.EndsWith('/releases/latest')) {
+            return [pscustomobject]@{ BaseResponse = [pscustomobject]@{ ResponseUri = [Uri]'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/v0.1.5' } }
+        }
         if ($Uri.EndsWith('.sha256')) {
             Copy-Item -LiteralPath "$global:ToolboxInstallerFixtureArchive.sha256" -Destination $OutFile
         } else {
@@ -365,9 +370,12 @@ try {
         $env:LOCALAPPDATA = Join-Path $CaseRoot 'localappdata'
         $env:TOOLBOX_UPDATE = '1'
         $env:TOOLBOX_EXPECTED_VERSION = '0.1.5'
-        function Invoke-RestMethod { param([string]$Uri) return [pscustomobject]@{ tag_name = 'v0.1.5' } }
+        function Invoke-RestMethod { param([string]$Uri) throw '403 API rate limit exceeded' }
         function Invoke-WebRequest {
-            param([string]$Uri, [string]$OutFile)
+            param([string]$Uri, [string]$OutFile, [string]$Method, [switch]$UseBasicParsing)
+            if ($Uri.EndsWith('/releases/latest')) {
+                return [pscustomobject]@{ BaseResponse = [pscustomobject]@{ ResponseUri = [Uri]'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/v0.1.5' } }
+            }
             $Source = if ($Uri.EndsWith('.sha256')) { "$FixtureArchive.sha256" } else { $FixtureArchive }
             Copy-Item -LiteralPath $Source -Destination $OutFile
         }

@@ -684,9 +684,11 @@ fi
 complete_stage
 
 start_stage 2 "release lookup"
-release_json=$(curl -fsSL "https://api.github.com/repos/$repository/releases/latest")
-tag=$(printf '%s' "$release_json" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-[ -n "$tag" ] || {
+# Resolve the tag from the web redirect, not the REST API, whose 60 requests
+# per hour per IP unauthenticated limit returns 403 on shared networks.
+latest_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$repository/releases/latest")
+tag=${latest_url##*/releases/tag/}
+[ "$tag" != "$latest_url" ] && [ -n "$tag" ] || {
     printf 'Latest my-toolbox release did not contain a tag.\n' >&2
     exit 1
 }

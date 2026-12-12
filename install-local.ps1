@@ -4,6 +4,8 @@ Set-StrictMode -Version Latest
 $RepositoryRoot = $PSScriptRoot
 . (Join-Path $RepositoryRoot 'assets/payload/packages/scripts/terminal/windows/modules/output.ps1')
 Initialize-ToolboxOutput -ToolName 'install-local'
+. (Join-Path $RepositoryRoot 'tooling/reader/ensure-rust-toolchain.ps1')
+. (Join-Path $RepositoryRoot 'tooling/reader/download-release-reader.ps1')
 
 function Show-PathGuide {
     Write-Output ('')
@@ -35,8 +37,18 @@ try {
     if (Test-Path -LiteralPath $CurrentFile) {
         $Current = (Get-Content -LiteralPath $CurrentFile -TotalCount 1).Trim()
     }
-    $BaseVersion = '0.0.0'
+    $BaseVersion = ''
     if ($Current -match '^([0-9]+\.[0-9]+\.[0-9]+)') { $BaseVersion = $Matches[1] }
+    if (-not $BaseVersion -or $BaseVersion -eq '0.0.0') {
+        # First install, or a 0.0.0 placeholder from an earlier offline install: base the local version on the latest release so version
+        # comparisons are not made against a 0.0.0 placeholder.
+        try {
+            $BaseVersion = (Get-LatestReleaseTag -Repository 'MatheusFS-dev/my-toolbox').Substring(1)
+        } catch {
+            Write-ToolboxWarn "Could not resolve the latest release; using 0.0.0 as the local version base. $($_.Exception.Message)"
+            $BaseVersion = '0.0.0'
+        }
+    }
     $Version = '{0}-local.{1}' -f $BaseVersion, [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
     $VersionRoot = Join-Path $VersionsRoot $Version
     if (Test-Path -LiteralPath $VersionRoot) { throw "Local version $Version already exists. Retry after one second." }
@@ -53,10 +65,19 @@ try {
     }
     if ($InstalledReader -and (Test-Path -LiteralPath $InstalledReader -PathType Leaf)) {
         Copy-Item -LiteralPath $InstalledReader -Destination (Join-Path $Libexec 'tb-markdown-reader.exe')
-    } else {
-        Write-ToolboxInfo 'Building the bundled Markdown reader...'
+    } elseif ($env:TOOLBOX_BUILD_READER -eq '1') {
+        Initialize-RustToolchain
+        Initialize-ReaderBuildTools
+        Write-ToolboxInfo 'Building the bundled Markdown reader from source...'
         & (Join-Path $RepositoryRoot 'tooling/reader/build-markdown-reader.ps1') $Stage
         if ($LASTEXITCODE -ne 0) { throw 'Markdown reader build failed; the active version was not changed.' }
+    } else {
+        Write-ToolboxInfo 'No installed reader found. Using the prebuilt reader from the latest release (set TOOLBOX_BUILD_READER=1 to build from source).'
+        try {
+            Save-ReleaseReader -Destination (Join-Path $Libexec 'tb-markdown-reader.exe')
+        } catch {
+            throw "Could not download the prebuilt Markdown reader: $($_.Exception.Message) Set TOOLBOX_BUILD_READER=1 to build it from source instead."
+        }
     }
     & (Join-Path $Libexec 'tb-markdown-reader.exe') --tb-self-check | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Markdown reader self-check failed; the active version was not changed.' }

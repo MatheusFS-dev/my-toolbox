@@ -79,12 +79,14 @@ url=
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -o) output=$2; shift 2 ;;
+        -w) shift 2 ;;
         -*) shift ;;
         *) url=$1; shift ;;
     esac
 done
 case "$url" in
-    */releases/latest) printf '{"tag_name":"%s"}\n' "${FIXTURE_RELEASE_TAG:-v0.1.5}" ;;
+    */api.github.com/*) printf 'API rate limit exceeded\n' >&2; exit 22 ;;
+    */releases/latest) printf 'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/%s' "${FIXTURE_RELEASE_TAG:-v0.1.5}" ;;
     */toolbox-linux-amd64.tar.gz.sha256) cp "$FIXTURE_DOWNLOADS/toolbox-linux-amd64.tar.gz.sha256" "$output" ;;
     */toolbox-linux-amd64.tar.gz) cp "$FIXTURE_DOWNLOADS/toolbox-linux-amd64.tar.gz" "$output" ;;
     *) printf 'Unexpected fixture URL: %s\n' "$url" >&2; exit 1 ;;

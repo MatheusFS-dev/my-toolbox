@@ -100,7 +100,7 @@ jobs:
         run: |
           $PowerShellFiles = @(
             Get-ChildItem assets/payload/packages/scripts -Recurse -Filter *.ps1
-            Get-Item install.ps1, assets/payload/completions/tb.ps1, tooling/local-install/install_test.ps1, tooling/checks/completion_test.ps1, tooling/checks/terminal-hotkey_test.ps1, tooling/checks/wsl-shift-enter_test.ps1, tooling/reader/build-markdown-reader.ps1, tooling/reader/build-markdown-reader-checks.ps1, tooling/reader/build-markdown-reader_test.ps1, tooling/checks/windows-prompt_test.ps1
+            Get-Item install.ps1, assets/payload/completions/tb.ps1, tooling/local-install/install_test.ps1, tooling/checks/completion_test.ps1, tooling/checks/terminal-hotkey_test.ps1, tooling/checks/wsl-shift-enter_test.ps1, tooling/reader/build-markdown-reader.ps1, tooling/reader/build-markdown-reader-checks.ps1, tooling/reader/build-markdown-reader_test.ps1, tooling/reader/download-release-reader.ps1, tooling/reader/download-release-reader_test.ps1, tooling/reader/ensure-rust-toolchain.ps1, install-local.ps1, tooling/checks/windows-prompt_test.ps1
           )
           $PowerShellFiles | ForEach-Object {
             $Errors = $null
@@ -114,11 +114,12 @@ jobs:
           & ./tooling/checks/terminal-hotkey_test.ps1
           & ./tooling/checks/wsl-shift-enter_test.ps1
           & ./tooling/reader/build-markdown-reader_test.ps1
+          & ./tooling/reader/download-release-reader_test.ps1
           & ./tooling/checks/windows-prompt_test.ps1
       - if: runner.os == 'Windows'
         shell: powershell
         run: |
-          foreach ($Path in @('install.ps1', 'assets/payload/completions/tb.ps1', 'tooling/local-install/install_test.ps1', 'tooling/checks/completion_test.ps1', 'tooling/checks/terminal-hotkey_test.ps1', 'tooling/checks/wsl-shift-enter_test.ps1', 'tooling/reader/build-markdown-reader.ps1', 'tooling/reader/build-markdown-reader-checks.ps1', 'tooling/reader/build-markdown-reader_test.ps1', 'tooling/checks/windows-prompt_test.ps1')) {
+          foreach ($Path in @('install.ps1', 'assets/payload/completions/tb.ps1', 'tooling/local-install/install_test.ps1', 'tooling/checks/completion_test.ps1', 'tooling/checks/terminal-hotkey_test.ps1', 'tooling/checks/wsl-shift-enter_test.ps1', 'tooling/reader/build-markdown-reader.ps1', 'tooling/reader/build-markdown-reader-checks.ps1', 'tooling/reader/build-markdown-reader_test.ps1', 'tooling/reader/download-release-reader.ps1', 'tooling/reader/download-release-reader_test.ps1', 'tooling/reader/ensure-rust-toolchain.ps1', 'install-local.ps1', 'tooling/checks/windows-prompt_test.ps1')) {
             $Errors = $null
             [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $Path), [ref]$null, [ref]$Errors)
             if ($Errors.Count -gt 0) {
@@ -130,6 +131,7 @@ jobs:
           & ./tooling/checks/terminal-hotkey_test.ps1
           & ./tooling/checks/wsl-shift-enter_test.ps1
           & ./tooling/reader/build-markdown-reader_test.ps1
+          & ./tooling/reader/download-release-reader_test.ps1
           & ./tooling/checks/windows-prompt_test.ps1
 
   python2-syntax:

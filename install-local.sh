@@ -11,6 +11,19 @@ fail() {
     exit 1
 }
 
+# Sets release_tag from the github.com redirect, because the REST API
+# rate-limits anonymous clients. Returns 1 when no safe tag is found.
+resolve_latest_tag() {
+    latest_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/MatheusFS-dev/my-toolbox/releases/latest") || return 1
+    release_tag=${latest_url##*/releases/tag/}
+    [ "$release_tag" != "$latest_url" ] || { printf 'The latest release redirect did not resolve to a tag.\n' >&2; return 1; }
+    case "$release_tag" in
+        v[0-9]*.[0-9]*.[0-9]*) ;;
+        *) printf 'Release tag is not a safe three-part version: %s\n' "$release_tag" >&2; return 1 ;;
+    esac
+    case "$release_tag" in */*|*[!0-9.v]*) printf 'Release tag is not a safe three-part version: %s\n' "$release_tag" >&2; return 1 ;; esac
+}
+
 # The command examples intentionally keep shell variables literal for copying.
 # shellcheck disable=SC2016
 show_path_guide() {
@@ -38,7 +51,16 @@ if [ -f "$current_file" ]; then
     IFS= read -r current < "$current_file"
 fi
 base_version=$(printf '%s\n' "$current" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*$/\1/p')
-base_version=${base_version:-0.0.0}
+if [ -z "$base_version" ] || [ "$base_version" = 0.0.0 ]; then
+    # First install, or a 0.0.0 placeholder from an earlier offline install: base the local version on the latest release so version
+    # comparisons are not made against a 0.0.0 placeholder.
+    if resolve_latest_tag 2>/dev/null; then
+        base_version=${release_tag#v}
+    else
+        tb_warn 'Could not resolve the latest release; using 0.0.0 as the local version base.'
+        base_version=0.0.0
+    fi
+fi
 version="$base_version-local.$(date -u +%Y%m%d%H%M%S)"
 version_root=$versions_root/$version
 [ ! -e "$version_root" ] || fail "Local version $version already exists. Retry after one second."
@@ -58,11 +80,42 @@ reader=${TOOLBOX_READER:-}
 if [ -z "$reader" ] && [ -n "$current" ] && [ -x "$versions_root/$current/libexec/tb-markdown-reader" ]; then
     reader=$versions_root/$current/libexec/tb-markdown-reader
 fi
+# Downloads the prebuilt reader from the latest release.
+download_release_reader() {
+    repository=MatheusFS-dev/my-toolbox
+    case "$(uname -m)" in
+        x86_64) archive=toolbox-linux-amd64.tar.gz ;;
+        aarch64) archive=toolbox-linux-arm64.tar.gz ;;
+        *) return 1 ;;
+    esac
+    resolve_latest_tag || return 1
+    tb_info "Downloading $archive from release $release_tag..."
+    download_root=$(mktemp -d)
+    base_url=https://github.com/$repository/releases/download/$release_tag
+    if curl -fsSL -o "$download_root/$archive" "$base_url/$archive" &&
+        curl -fsSL -o "$download_root/$archive.sha256" "$base_url/$archive.sha256" &&
+        tb_info 'Verifying the download checksum...' &&
+        (cd "$download_root" && sha256sum -c "$archive.sha256" >/dev/null) &&
+        tb_info 'Extracting the Markdown reader...' &&
+        tar -xzf "$download_root/$archive" -C "$download_root" libexec/tb-markdown-reader &&
+        [ -f "$download_root/libexec/tb-markdown-reader" ] && [ ! -L "$download_root/libexec/tb-markdown-reader" ] &&
+        cp "$download_root/libexec/tb-markdown-reader" "$1" &&
+        chmod 755 "$1"; then
+        rm -rf -- "$download_root"
+        return 0
+    fi
+    rm -rf -- "$download_root"
+    return 1
+}
+
 if [ -n "$reader" ]; then
     cp "$reader" "$stage/libexec/tb-markdown-reader"
+elif [ "${TOOLBOX_BUILD_READER:-}" != 1 ]; then
+    tb_info 'No installed reader found. Using the prebuilt reader from the latest release (set TOOLBOX_BUILD_READER=1 to build from source).'
+    download_release_reader "$stage/libexec/tb-markdown-reader" || fail 'Could not download the prebuilt Markdown reader. Set TOOLBOX_BUILD_READER=1 to build it from source instead.'
 else
     command -v cargo >/dev/null 2>&1 || fail 'Cargo is required to build the bundled Markdown reader.'
-    tb_info 'Building the bundled Markdown reader...'
+    tb_info 'Building the bundled Markdown reader from source...'
     "$repo_root/tooling/reader/build-markdown-reader.sh" "$rust_target" "$stage" || fail 'Markdown reader build failed; the active version was not changed.'
 fi
 "$stage/libexec/tb-markdown-reader" --tb-self-check >/dev/null || fail 'Markdown reader self-check failed; the active version was not changed.'

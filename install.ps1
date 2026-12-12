@@ -593,6 +593,27 @@ function Enable-ToolboxCompletion {
     }
 }
 
+function Get-LatestReleaseTag {
+    <#
+    .SYNOPSIS
+    Resolves the latest release tag from the github.com redirect.
+
+    .DESCRIPTION
+    Uses the web redirect instead of the REST API, whose unauthenticated limit
+    of 60 requests per hour per IP returns 403 on shared networks.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Repository)
+
+    $Response = Invoke-WebRequest -Uri "https://github.com/$Repository/releases/latest" -Method Head -UseBasicParsing
+    $Base = $Response.BaseResponse
+    # Windows PowerShell 5.1 exposes ResponseUri, PowerShell 7 exposes RequestMessage.RequestUri.
+    $Final = if ($Base.PSObject.Properties['ResponseUri']) { $Base.ResponseUri } else { $Base.RequestMessage.RequestUri }
+    if ($null -eq $Final -or ([Uri]$Final).AbsolutePath -notmatch '/releases/tag/([^/]+)$') {
+        throw "Latest release redirect did not resolve to a tag: $Final"
+    }
+    return [Uri]::UnescapeDataString($Matches[1])
+}
+
 function Expand-ToolboxArchive {
     <#
     .SYNOPSIS
@@ -749,8 +770,7 @@ try {
     Complete-Stage
 
     Start-Stage -Number 2 -Name 'release lookup'
-    $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repository/releases/latest"
-    $Tag = [string]$Release.tag_name
+    $Tag = Get-LatestReleaseTag -Repository $Repository
     if ([string]::IsNullOrWhiteSpace($Tag)) {
         throw 'Latest my-toolbox release did not contain a tag.'
     }
