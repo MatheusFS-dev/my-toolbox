@@ -201,6 +201,9 @@ cp "$template_root/instructions/global.md" "$portable_home/.config/opencode/AGEN
 cp "$template_root/configs/opencode/opencode.json" \
     "$portable_home/.config/opencode/opencode.json"
 cp -R "$template_root/skills/." "$portable_home/.config/opencode/skills"
+# Skill scripts may have been imported earlier in CI, leaving bytecode behind.
+find "$portable_home" -type d -name __pycache__ -prune -exec rm -rf {} +
+find "$portable_home" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
 
 cat > "$portable_root/README.md" <<'EOF'
 # Portable Agent Configuration Package
