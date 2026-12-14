@@ -1,0 +1,12 @@
+% Reduction review markup. Paste into the preamble of the review copy only.
+% Requires: xcolor, ulem. Never add to the original manuscript.
+\usepackage[normalem]{ulem}
+\newcommand{\del}[1]{{\color{red}#1}}
+\newcommand{\chg}[2]{{\color{gray}\sout{#1}} {\color{green!50!black}#2}}
+\newcommand{\delnote}[1]{\textbf{\footnotesize[#1]}}
+\newcommand{\delbox}[1]{{\setlength{\fboxrule}{2pt}\fcolorbox{red}{white}{#1}}}
+\newcommand{\prop}[1]{{\color{green!50!black}\footnotesize\textbf{[PROPOSAL: #1]}}}
+\newcommand{\mrg}[1]{{\color{green!50!black}\footnotesize\textbf{[MERGE: #1]}}}
+
+% Legend, place right after \maketitle (single column width).
+\noindent\fbox{\parbox{\dimexpr\columnwidth-2\fboxsep}{\footnotesize\textbf{Review markup.} \del{Red text} = remove. {\color{gray}\sout{Struck text}} followed by {\color{green!50!black}green text} = replace before by after. Red table = remove. \delbox{Red-framed figure} = remove. \mrg{note} = combine sections or paragraphs, no data lost. \prop{note} = move or restructure.}}\par\medskip

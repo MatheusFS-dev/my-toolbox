@@ -17,6 +17,7 @@ eggs/
 lib/
 !assets/payload/packages/scripts/lib/
 !assets/payload/packages/scripts/lib/toolbox_output.sh
+!assets/payload/packages/opencode_local_llm/src/lib/
 lib64/
 parts/
 sdist/
@@ -227,3 +228,35 @@ docs/superpowers/plans/
 
 # Others
 tmp/
+
+# Bundled agent workspace template
+assets/payload/packages/agent-workspace-template/**/.agent/state/*
+!assets/payload/packages/agent-workspace-template/**/.agent/state/CURRENT_TASK.md
+assets/payload/packages/agent-workspace-template/**/*.local.md
+assets/payload/packages/agent-workspace-template/**/.env.*
+!assets/payload/packages/agent-workspace-template/**/.env.example
+assets/payload/packages/agent-workspace-template/**/.vscode/
+assets/payload/packages/agent-workspace-template/**/logs/
+assets/payload/packages/agent-workspace-template/**/runs/
+assets/payload/packages/agent-workspace-template/**/temp/
+assets/payload/packages/agent-workspace-template/**/temp_*
+assets/payload/packages/agent-workspace-template/**/*.h5
+assets/payload/packages/agent-workspace-template/**/*.keras
+assets/payload/packages/agent-workspace-template/**/automodel/
+assets/payload/packages/agent-workspace-template/**/models/
+assets/payload/packages/agent-workspace-template/**/credentials.json
+assets/payload/packages/agent-workspace-template/**/recipients.json
+assets/payload/packages/agent-workspace-template/docs/\[DELETE].md
+assets/payload/packages/agent-workspace-template/**/standalone/
+assets/payload/packages/agent-workspace-template/**/.codex
+assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.fls
+assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.aux
+assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.fdb_latexmk
+assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.log
+assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.pdf
+assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.synctex.gz
+assets/payload/packages/agent-workspace-template/**/superpowers/
+
+# Bundled local LLM runtime build outputs
+assets/payload/packages/opencode_local_llm/src/local-setup
+assets/payload/packages/opencode_local_llm/src/downloader/local-downloader

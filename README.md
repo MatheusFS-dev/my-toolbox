@@ -154,7 +154,7 @@ done
 cp -a "$package_home/." "$HOME/"
 ```
 
-The portable ZIP is assembled from the same pinned agent-workspace template as the installers. When that template updates, the existing template-update workflow creates a new release, so its portable ZIP updates too.
+The portable ZIP is assembled from the same bundled agent-workspace template as the installers, so each release updates both together.
 
 ## Usage
 
@@ -488,7 +488,7 @@ tooling/release/release.sh --message 'chore: describe the release'
 
 The controller requires authenticated GitHub CLI access, local `main` exactly matching `origin/main`, and explicit staging for any new files because it runs `git add -u`. Use `--watch <sha>` to observe a parent update made by automation without committing, and `--json` when a caller needs a final machine-readable report.
 
-The build produces Linux x64, Linux ARM64, and Windows x64 archives, corresponding SHA-256 files, and `version.txt`. Each archive includes its compiled reader under `libexec`; the reader's Rust sources and Cargo build artifacts are excluded. Release, Pages, and submodule automation is defined under `.github/workflows`; repository secrets and settings are configured separately.
+The build produces Linux x64, Linux ARM64, and Windows x64 archives, corresponding SHA-256 files, and `version.txt`. Each archive includes its compiled reader under `libexec`; the reader's Rust sources and Cargo build artifacts are excluded. Release and Pages automation is defined under `.github/workflows`; repository secrets and settings are configured separately.
 
 ## Contributing
 

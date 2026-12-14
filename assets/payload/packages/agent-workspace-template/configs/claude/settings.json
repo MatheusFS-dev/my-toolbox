@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "sonnet",
+  "effortLevel": "medium",
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "defaultMode": "auto"
+  },
+  "worktree": {
+    "bgIsolation": "none"
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Apply global gates: code/debug=Superpowers (even small edits). plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. README=readme-smith. any explanation/summary/report=debriefer. docs=docs/. test scripts=tests/agents/<area>/ unless user path. if asked: ingest=ingest-context, handoff=baton-pass.'"
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "sh -c 'for p in python3 python py; do command -v \"$p\" >/dev/null 2>&1 && \"$p\" -c \"import sys;sys.exit(sys.version_info<(3,))\" >/dev/null 2>&1 && exec \"$p\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline.py\"; done; echo \"statusline: python3 not found\"'"
+  }
+}

@@ -65,8 +65,12 @@ fn vendored_snapshot_has_no_nested_git_directory() {
 
 #[test]
 fn vendored_reader_is_not_a_submodule() {
-    let gitmodules = fs::read_to_string(repository_root().join(".gitmodules"))
-        .expect("toolbox .gitmodules must remain readable");
+    // The toolbox has no submodules, so a missing .gitmodules is the expected state.
+    let gitmodules = match fs::read_to_string(repository_root().join(".gitmodules")) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => panic!("toolbox .gitmodules must be readable when present: {error}"),
+    };
     assert!(
         !gitmodules.contains("assets/reader/fork-markdown-reader")
             && !gitmodules.contains("packages/search/fork-markdown-reader")

@@ -30,7 +30,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.toolbox_sha }}
-          submodules: recursive
       - name: Validate requested commit
         env:
           TOOLBOX_SHA: ${{ inputs.toolbox_sha }}

@@ -28,7 +28,7 @@ jobs:
             echo 'changed=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "$BASE_SHA" HEAD -- assets/reader/ tooling/reader/ .github/workflows/markdown-reader.yml .gitmodules |
+          if git diff --name-only "$BASE_SHA" HEAD -- assets/reader/ tooling/reader/ .github/workflows/markdown-reader.yml |
               grep -q .; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           else
@@ -62,8 +62,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -75,6 +73,22 @@ jobs:
       - run: go test ./...
       - run: python tooling/checks/output_contract_audit.py
       - run: python -m unittest discover -s assets/payload/packages/agent-workspace-template/tests -v
+      - name: Compile agent workspace installers
+        run: python -m compileall -q assets/payload/packages/agent-workspace-template/scripts/linux/python3 assets/payload/packages/agent-workspace-template/scripts/windows
+      - name: Run agent workspace installer doctests
+        working-directory: assets/payload/packages/agent-workspace-template
+        run: >
+          python -m doctest
+          scripts/linux/python3/install_codex.py
+          scripts/linux/python3/install_claude.py
+          scripts/linux/python3/install_antigravity.py
+          scripts/linux/python3/install_opencode.py
+          scripts/linux/python3/install_project.py
+          scripts/windows/install_codex.py
+          scripts/windows/install_claude.py
+          scripts/windows/install_antigravity.py
+          scripts/windows/install_opencode.py
+          scripts/windows/install_project.py
       - if: runner.os == 'Linux'
         env:
           PYTHONPATH: assets/payload
@@ -139,17 +153,23 @@ jobs:
     container: python:2.7-buster
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - run: pip install -r assets/payload/packages/agent-workspace-template/scripts/linux/python2/requirements.txt
       - run: python assets/payload/packages/agent-workspace-template/tests/python2_toolbox_adapter_test.py
+      - name: Compile Python 2 installer scripts
+        working-directory: assets/payload/packages/agent-workspace-template
+        run: >
+          python -m py_compile
+          scripts/linux/python2/install_codex.py
+          scripts/linux/python2/install_claude.py
+          scripts/linux/python2/install_antigravity.py
+          scripts/linux/python2/install_opencode.py
+          scripts/linux/python2/install_project.py
+          scripts/linux/python2/toolbox_adapter.py
 
   shell:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - name: Install Zsh
         run: |
           for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
@@ -162,6 +182,7 @@ jobs:
       - run: sh tooling/release/next-release-version_test.sh
       - run: sh tooling/release/build-release_test.sh
       - run: sh tooling/release/release_test.sh
+      - run: sh tooling/checks/no-submodules_test.sh
       - run: sh tooling/reader/build-markdown-reader_test.sh
       - run: sh tooling/local-install/install_test.sh
       - run: sh tooling/checks/completion_test.sh
@@ -174,4 +195,4 @@ jobs:
       - run: python3 tooling/checks/mount_drive_test.py
       - run: bash -n assets/payload/completions/tb.bash
       - run: zsh -n assets/payload/completions/_tb
-      - run: shellcheck install.sh assets/payload/completions/tb.bash assets/payload/packages/scripts/utils/isolate_gpu.sh assets/payload/packages/scripts/utils/toggle_nopasswd_sudo.sh tooling/release/build-release.sh tooling/release/build-release_test.sh tooling/release/release.sh tooling/release/release-version-lib.sh tooling/release/release_test.sh tooling/reader/build-markdown-reader.sh tooling/reader/build-markdown-reader_test.sh tooling/checks/completion_test.sh tooling/checks/gpu-isolation_test.sh tooling/local-install/install_test.sh tooling/checks/terminal-setup_test.sh tooling/checks/toggle-nopasswd-sudo_test.sh tooling/testdata/go tooling/testdata/reader tooling/testdata/reader-build/cargo tooling/testdata/reader-build/readelf
+      - run: shellcheck install.sh assets/payload/completions/tb.bash assets/payload/packages/scripts/utils/isolate_gpu.sh assets/payload/packages/scripts/utils/toggle_nopasswd_sudo.sh tooling/release/build-release.sh tooling/release/build-release_test.sh tooling/release/release.sh tooling/release/release-version-lib.sh tooling/release/release_test.sh tooling/checks/no-submodules_test.sh tooling/reader/build-markdown-reader.sh tooling/reader/build-markdown-reader_test.sh tooling/checks/completion_test.sh tooling/checks/gpu-isolation_test.sh tooling/local-install/install_test.sh tooling/checks/terminal-setup_test.sh tooling/checks/toggle-nopasswd-sudo_test.sh tooling/testdata/go tooling/testdata/reader tooling/testdata/reader-build/cargo tooling/testdata/reader-build/readelf

@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Commit the prepared changes, then observe the CI-gated release chain.
-# --watch is deliberately read-only so automation can observe submodule updates.
+# --watch is deliberately read-only so it can observe commits pushed by others.
 
 set -u
 
@@ -253,41 +253,12 @@ if [ -n "$version" ] && [ "$version" != "$suggested_version" ]; then
     printf '%s\n' "$version" > "$floor_file" || fail 'Could not write the release floor file.'
 fi
 
-tb_info 'Committing pending changes inside submodules.'
-dirty_paths=$($git_bin config -f "$repository_root/.gitmodules" --get-regexp '^submodule\..*\.path$' | while IFS=' ' read -r _ dirty_path; do
-    [ -n "$dirty_path" ] && printf '%s\n' "$dirty_path"
-done) || fail 'Could not read submodule paths.'
-while IFS= read -r dirty_path; do
-    [ -n "$dirty_path" ] || continue
-    if [ -n "$($git_bin -C "$repository_root/$dirty_path" status --porcelain)" ]; then
-        tb_info "Committing changes in $dirty_path."
-        $git_bin -C "$repository_root/$dirty_path" add -A || fail "Could not stage changes in $dirty_path."
-        $git_bin -C "$repository_root/$dirty_path" commit -m "$message" >/dev/null || fail "Could not commit changes in $dirty_path."
-    fi
-done <<EOF
-$dirty_paths
-EOF
-
 tb_info 'Staging changes, committing, and pushing main.'
 $git_bin add -A -- :/ || fail 'Could not stage changes.'
 no_changes=false
 if $git_bin diff --cached --quiet; then
     no_changes=true
 fi
-tb_info 'Publishing recorded submodule commits before the parent release.'
-submodule_paths=$($git_bin config -f "$repository_root/.gitmodules" --get-regexp '^submodule\..*\.path$') || fail 'Could not read submodule paths.'
-while IFS=' ' read -r submodule_key submodule_path; do
-    [ -n "$submodule_path" ] || continue
-    submodule_name=${submodule_key%.path}
-    submodule_url=$($git_bin config -f "$repository_root/.gitmodules" --get "$submodule_name.url") || fail "Could not resolve the URL for $submodule_path."
-    submodule_sha=$($git_bin rev-parse ":$submodule_path") || fail "Could not resolve the staged commit for $submodule_path."
-    $git_bin -C "$repository_root/$submodule_path" fetch "$submodule_url" refs/heads/main >/dev/null || fail "Could not fetch main for $submodule_path."
-    if ! $git_bin -C "$repository_root/$submodule_path" merge-base --is-ancestor "$submodule_sha" FETCH_HEAD; then
-        $git_bin -C "$repository_root/$submodule_path" push "$submodule_url" "$submodule_sha:refs/heads/main" >/dev/null || fail "Could not publish $submodule_path."
-    fi
-done <<EOF
-$submodule_paths
-EOF
 if [ "$no_changes" = true ]; then
     tb_warn 'No changes are staged for release.'
     finish 3 no_changes "$head_sha"
