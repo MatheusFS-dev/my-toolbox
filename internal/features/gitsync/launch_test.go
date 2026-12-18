@@ -165,9 +165,12 @@ func TestRunGitSyncGUIWritesOneSuccessAfterSync(t *testing.T) {
 func TestRunGitSyncGUIWarnsWhenBrowserFails(t *testing.T) {
 	work := newGitSyncRepository(t)
 	var output bytes.Buffer
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err := RunGitSyncGUI(ctx, ExecGitRunner{}, work, "linux-native", &output, func(string) error { return errors.New("no browser") })
+	err := RunGitSyncGUI(ctx, ExecGitRunner{}, work, "linux-native", &output, func(string) error {
+		cancel()
+		return errors.New("no browser")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

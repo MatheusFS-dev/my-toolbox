@@ -37,11 +37,11 @@ func TestCredentialEnvironmentAnswersCredentialFill(t *testing.T) {
 	home := t.TempDir()
 	marker := filepath.Join(home, "called")
 	script := filepath.Join(home, "global-helper.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+filepath.ToSlash(marker)+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	config := filepath.Join(home, ".gitconfig")
-	if err := os.WriteFile(config, []byte("[credential]\n\thelper = "+script+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(config, []byte("[credential]\n\thelper = "+filepath.ToSlash(script)+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	environment := CredentialEnvironment("https://git.overleaf.com/abc", SessionCredential{Username: "git", Token: "s3cret"})

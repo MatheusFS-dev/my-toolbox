@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -118,8 +119,17 @@ func TestRunClipboardProcessTimesOut(t *testing.T) {
 	previous := clipboardTimeout
 	clipboardTimeout = 200 * time.Millisecond
 	defer func() { clipboardTimeout = previous }()
-	err := RunClipboardProcess("/bin/sleep", []string{"5"}, nil)
+	t.Setenv("TB_CLIPBOARD_SLEEP_HELPER", "1")
+	err := RunClipboardProcess(os.Args[0], []string{"-test.run=TestClipboardSleepHelper"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "did not respond") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+// TestClipboardSleepHelper is a helper process that outlives the clipboard timeout.
+func TestClipboardSleepHelper(t *testing.T) {
+	if os.Getenv("TB_CLIPBOARD_SLEEP_HELPER") != "1" {
+		t.Skip("helper process only")
+	}
+	time.Sleep(5 * time.Second)
 }
