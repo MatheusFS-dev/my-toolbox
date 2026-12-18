@@ -1,6 +1,7 @@
 package ssh
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,9 @@ import (
 )
 
 const SSHIncludeBlock = "# BEGIN ssh-tools\nInclude ~/.ssh/ssh-tools/config.d/*.conf\n# END ssh-tools\n"
+
+// errExternalKeyPath marks a profile whose IdentityFile lies outside the managed keys directory.
+var errExternalKeyPath = errors.New("unexpected key path")
 
 var sshAliasPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
@@ -284,6 +288,10 @@ func LoadSSHProfiles(home string) ([]SSHProfile, error) {
 			return nil, err
 		}
 		profile, err := ParseManagedSSHProfile(alias, string(data), filepath.Join(keys, alias))
+		if errors.Is(err, errExternalKeyPath) {
+			// The profile uses a key this tool does not manage. Leave it untouched.
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -513,7 +521,7 @@ func ParseManagedSSHProfile(alias, content, expectedKey string) (SSHProfile, err
 		return SSHProfile{}, err
 	}
 	if profile.IdentityPath != expectedKey {
-		return SSHProfile{}, fmt.Errorf("unexpected key path in profile %q", alias)
+		return SSHProfile{}, fmt.Errorf("%w in profile %q", errExternalKeyPath, alias)
 	}
 	return profile, nil
 }

@@ -1063,3 +1063,27 @@ func TestSSHProfileRejectsDamagedManagedProfile(t *testing.T) {
 		t.Fatalf("expected missing host error, got %v", err)
 	}
 }
+
+func TestSSHProfileLoadSkipsProfilesWithExternalKeyPath(t *testing.T) {
+	home := t.TempDir()
+	if err := SaveSSHProfile(home, SSHProfile{Alias: "lab", Hostname: "example.org", User: "dev", Port: 22}); err != nil {
+		t.Fatal(err)
+	}
+	external := filepath.Join(home, ".ssh", "external_key")
+	config := "Host external\n    HostName example.net\n    User dev\n    Port 22\n    IdentityFile \"" + external + "\"\n"
+	path := filepath.Join(home, ".ssh", "ssh-tools", "config.d", "external.conf")
+	if err := os.WriteFile(path, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := LoadSSHProfiles(home)
+	if err != nil || len(profiles) != 1 || profiles[0].Alias != "lab" {
+		t.Fatalf("profiles = %#v, %v", profiles, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != config {
+		t.Fatalf("external profile was modified: %q, %v", after, err)
+	}
+	if _, err := os.Stat(external); !os.IsNotExist(err) {
+		t.Fatalf("external key must not be touched, stat err = %v", err)
+	}
+}
