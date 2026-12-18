@@ -356,12 +356,16 @@ The command catalog is defined in `assets/payload/commands.json`. The descriptio
 - `reset-git-history` (Linux or WSL): Replace the current branch history with one commit and force-push it to origin after explicit confirmation. Deletes other local refs and reflogs.
   Requires: Bash; Git; grep.
 
-- `git-sync`: Synchronize tracked files between any two remote branches while preserving destination history and never force-pushing.
+- `git-sync`: Open a local browser page to sync a repository with Overleaf or between any two remote branches. Preserves destination history and never force-pushes.
   Requires: Git.
 
-  Run `tb git-sync` from a Git repository or any subdirectory. The interactive workflow detects the repository, remotes, and remote branches, then asks for the source and destination. It requires a clean working tree, shows added, modified, and deleted counts, and defaults the final confirmation to No. The tool creates a normal commit on top of the fetched destination branch and pushes it as a fast-forward update. It never rewrites destination history, stashes local work, or uses `--force` or `--force-with-lease`.
+  Run `tb git-sync` from a Git repository or any subdirectory. The tool opens a dark-mode page in your default browser, served only on `127.0.0.1` behind a random address key, and reads the repository and its remotes as soon as the page loads. The page shows the repository remote beside the Overleaf remote, counts the files that differ, and suggests the direction that brings the older side up to date. Choose **Send to Overleaf** or **Bring from Overleaf**, review the changed files, and click **Sync**. Click **Done** or press Ctrl+C to stop the server.
 
-  HTTPS remotes offer three credential modes: use the existing secure Git credential manager, explicitly enable Git's unencrypted `store` helper for that URL, or avoid persistent storage. SSH remotes continue through the user's existing SSH configuration. Tokens and passwords remain handled by Git and are never displayed, logged, or placed in command arguments by the toolbox.
+  If the repository has no Overleaf remote, the page shows how to find the link: open the project on Overleaf, open **Menu** (top left), choose **Git**, and copy the `https://git.overleaf.com/<project-id>` link. Paste it into the page and click **Connect**. A project page address (`https://www.overleaf.com/project/<id>`) is converted to the Git link. Overleaf asks for a Git authentication token, which you create under **Account Settings**. The page offers three ways to keep it: the secure Git credential manager, Git's unencrypted `store` helper after an explicit choice, or this session only. Git access to Overleaf may require a paid Overleaf plan.
+
+  The sync creates a normal commit on top of the fetched destination branch and pushes it as a fast-forward update. It requires a clean working tree, refuses to push if either branch changed after the preview, and never rewrites destination history, stashes local work, or uses `--force` or `--force-with-lease`. Tokens are passed to Git through the process environment. They are never shown, logged, stored in the browser, or placed in command arguments. The **Advanced** section accepts any source and destination remote and branch.
+
+  When no graphical session exists, such as native Linux without `DISPLAY` or `WAYLAND_DISPLAY`, `tb git-sync` runs the previous terminal workflow instead.
 
 - `create-env-alias` (Linux or WSL): Create a Bash or Zsh alias that activates a chosen `.venv`. Previews changes, confirms replacements separately, and can back up conflicts.
   Requires: Python 3.9+.

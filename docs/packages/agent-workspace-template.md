@@ -17,6 +17,8 @@ instructions/
 project/
   AGENTS.md
   CLAUDE.md
+prompts/
+  <prompt-name>/PROMPT.md
 skills/
   <skill-name>/SKILL.md
 scripts/
@@ -55,7 +57,22 @@ The bundled `scribe` package contains its own `scripts/search_reference.py`.
 The primary installers require Python 3.9 or newer. On Linux, run the installer
 for the workflow you need with `python3`:
 
-```bash
+```
+
+## Prompts
+
+Each folder under `prompts/` is one prompt. Its `PROMPT.md` starts with a header, then the prompt text:
+
+```markdown
+---
+title: Review Reports
+description: One sentence shown in the `tb prompts` list.
+---
+Prompt text starts here.
+```
+
+`tb prompts` lists every folder that follows this pattern. **Copy** puts the text after the header on the clipboard. **Download** saves every file of the prompt folder to a directory you choose. Add a folder to publish a new prompt, with no code change.
+bash
 python3 scripts/linux/python3/install_codex.py
 python3 scripts/linux/python3/install_claude.py
 python3 scripts/linux/python3/install_antigravity.py

@@ -51,17 +51,19 @@ func Run(version string) {
 	builtins := NewToolboxBuiltins(root, platform, version, os.Stdout)
 	ui := HuhUI{}
 	app := App{
-		Catalog:       catalog,
-		Environment:   environment,
-		Platform:      platform,
-		UI:            ui,
-		Executor:      ProcessExecutor{Root: root, Platform: platform, Environment: environment, Builtins: builtins, Input: os.Stdin, Output: os.Stdout, Error: os.Stderr},
-		Output:        os.Stdout,
-		Error:         os.Stderr,
-		ArticleRoot:   filepath.Join(root, "packages", "search", "articles"),
-		MacroRoot:     filepath.Join(root, "packages", "macros"),
-		MacroWorkflow: DefaultMacroWorkflow{UI: ui, Output: os.Stdout},
-		Version:       version,
+		Catalog:        catalog,
+		Environment:    environment,
+		Platform:       platform,
+		UI:             ui,
+		Executor:       ProcessExecutor{Root: root, Platform: platform, Environment: environment, Builtins: builtins, Input: os.Stdin, Output: os.Stdout, Error: os.Stderr},
+		Output:         os.Stdout,
+		Error:          os.Stderr,
+		ArticleRoot:    filepath.Join(root, "packages", "search", "articles"),
+		MacroRoot:      filepath.Join(root, "packages", "macros"),
+		MacroWorkflow:  DefaultMacroWorkflow{UI: ui, Output: os.Stdout},
+		PromptRoot:     filepath.Join(root, "packages", "agent-workspace-template", "prompts"),
+		PromptWorkflow: DefaultPromptWorkflow{UI: ui, Output: os.Stdout, Environment: environment},
+		Version:        version,
 		componentInstalled: func(name string) (bool, error) {
 			switch name {
 			case "uninstall-monitor":

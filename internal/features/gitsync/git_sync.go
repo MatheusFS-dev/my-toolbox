@@ -18,6 +18,9 @@ import (
 	terminaloutput "github.com/MatheusFS-dev/my-toolbox/internal/output"
 )
 
+// ErrDirtyTree reports local changes that block synchronization.
+var ErrDirtyTree = errors.New("working tree is not clean; commit, stash, or remove local changes before synchronizing")
+
 // GitRunner executes Git without a shell.
 type GitRunner interface {
 	Run(ctx context.Context, directory string, environment []string, arguments ...string) (string, error)
@@ -40,10 +43,30 @@ type ExecGitRunner struct {
 //   - string: Combined standard output and standard error.
 //   - error: Command lookup or execution failure.
 func (runner ExecGitRunner) Run(ctx context.Context, directory string, environment []string, arguments ...string) (string, error) {
+	return runner.execute(ctx, directory, environment, runner.Input, arguments...)
+}
+
+// RunInput executes one Git process with the given standard input.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - directory: Process working directory.
+//   - environment: Additional environment entries.
+//   - input: Text written to standard input.
+//   - arguments: Literal Git arguments.
+//
+// Returns:
+//   - string: Combined standard output and standard error.
+//   - error: Command lookup or execution failure.
+func (runner ExecGitRunner) RunInput(ctx context.Context, directory string, environment []string, input string, arguments ...string) (string, error) {
+	return runner.execute(ctx, directory, environment, strings.NewReader(input), arguments...)
+}
+
+func (runner ExecGitRunner) execute(ctx context.Context, directory string, environment []string, input io.Reader, arguments ...string) (string, error) {
 	command := exec.CommandContext(ctx, "git", arguments...)
 	command.Dir = directory
 	command.Env = append(os.Environ(), environment...)
-	command.Stdin = runner.Input
+	command.Stdin = input
 	output, err := command.CombinedOutput()
 	if err != nil {
 		message := strings.TrimSpace(string(output))
@@ -68,6 +91,9 @@ type GitRemote struct {
 	Name     string
 	FetchURL string
 	PushURL  string
+	// ConfiguredURL is the raw remote.<name>.url value. Unlike FetchURL it is
+	// not expanded through url.<base>.insteadOf rules.
+	ConfiguredURL string
 }
 
 // GitBranch describes one fetched remote branch.
@@ -119,45 +145,185 @@ type GitSyncResult struct {
 //   - GitRepository: Clean repository and sorted remotes.
 //   - error: Discovery, state, or remote validation failure.
 func DiscoverGitRepository(ctx context.Context, runner GitRunner, directory string) (GitRepository, error) {
+	status, err := InspectRepository(ctx, runner, directory)
+	if err != nil {
+		return GitRepository{}, err
+	}
+	if len(status.DirtyFiles) > 0 {
+		return GitRepository{}, ErrDirtyTree
+	}
+	if len(status.Remotes) < 2 {
+		return GitRepository{}, fmt.Errorf("at least two Git remotes are required; found %d", len(status.Remotes))
+	}
+	return GitRepository{Root: status.Root, OriginalRef: status.CurrentBranch, OriginalCommit: status.CurrentCommit, Remotes: status.Remotes}, nil
+}
+
+// RepositoryStatus describes a worktree without requiring it to be ready to sync.
+type RepositoryStatus struct {
+	Root          string
+	CurrentBranch string
+	CurrentCommit string
+	Upstream      string
+	DirtyFiles    []string
+	Ahead         int
+	Remotes       []GitRemote
+}
+
+// InspectRepository reads the worktree state, upstream, and remotes.
+//
+// It fails only when no worktree exists or HEAD cannot be resolved. A dirty tree
+// or fewer than two remotes is reported in the result instead of as an error.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - runner: Git process boundary.
+//   - directory: Current directory or repository subdirectory.
+//
+// Returns:
+//   - RepositoryStatus: Worktree state and sorted remotes.
+//   - error: Missing worktree or unreadable repository state.
+func InspectRepository(ctx context.Context, runner GitRunner, directory string) (RepositoryStatus, error) {
 	rootOutput, err := runner.Run(ctx, directory, nil, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return GitRepository{}, fmt.Errorf("no Git working tree was found: %w", err)
+		return RepositoryStatus{}, fmt.Errorf("no Git working tree was found: %w", err)
 	}
 	root := strings.TrimSpace(rootOutput)
-	status, err := runner.Run(ctx, root, nil, "status", "--porcelain=v1", "--untracked-files=normal")
+	statusOutput, err := runner.Run(ctx, root, nil, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
 	if err != nil {
-		return GitRepository{}, fmt.Errorf("inspect working tree: %w", err)
-	}
-	if status != "" {
-		return GitRepository{}, fmt.Errorf("working tree is not clean; commit, stash, or remove local changes before synchronizing")
+		return RepositoryStatus{}, fmt.Errorf("inspect working tree: %w", err)
 	}
 	commit, err := runner.Run(ctx, root, nil, "rev-parse", "HEAD")
 	if err != nil {
-		return GitRepository{}, fmt.Errorf("resolve current commit: %w", err)
+		return RepositoryStatus{}, fmt.Errorf("resolve current commit: %w", err)
 	}
-	ref, _ := runner.Run(ctx, root, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
+	status := RepositoryStatus{Root: root, CurrentCommit: strings.TrimSpace(commit), DirtyFiles: parseDirtyFiles(statusOutput)}
+	if branch, branchErr := runner.Run(ctx, root, nil, "symbolic-ref", "--quiet", "--short", "HEAD"); branchErr == nil {
+		status.CurrentBranch = strings.TrimSpace(branch)
+	}
+	if upstream, upstreamErr := runner.Run(ctx, root, nil, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); upstreamErr == nil {
+		status.Upstream = strings.TrimSpace(upstream)
+		if count, countErr := runner.Run(ctx, root, nil, "rev-list", "--count", "@{upstream}..HEAD"); countErr == nil {
+			status.Ahead, _ = strconv.Atoi(strings.TrimSpace(count))
+		}
+	}
 	remoteOutput, err := runner.Run(ctx, root, nil, "remote")
 	if err != nil {
-		return GitRepository{}, fmt.Errorf("list remotes: %w", err)
+		return RepositoryStatus{}, fmt.Errorf("list remotes: %w", err)
 	}
 	names := nonemptyLines(remoteOutput)
-	if len(names) < 2 {
-		return GitRepository{}, fmt.Errorf("at least two Git remotes are required; found %d", len(names))
-	}
 	sort.Strings(names)
-	remotes := make([]GitRemote, 0, len(names))
 	for _, name := range names {
 		fetchURL, fetchErr := runner.Run(ctx, root, nil, "remote", "get-url", name)
 		if fetchErr != nil {
-			return GitRepository{}, fmt.Errorf("read fetch URL for remote %s: %w", name, fetchErr)
+			return RepositoryStatus{}, fmt.Errorf("read fetch URL for remote %s: %w", name, fetchErr)
 		}
 		pushURL, pushErr := runner.Run(ctx, root, nil, "remote", "get-url", "--push", name)
 		if pushErr != nil {
-			return GitRepository{}, fmt.Errorf("read push URL for remote %s: %w", name, pushErr)
+			return RepositoryStatus{}, fmt.Errorf("read push URL for remote %s: %w", name, pushErr)
 		}
-		remotes = append(remotes, GitRemote{Name: name, FetchURL: sanitizedRemoteURL(fetchURL), PushURL: sanitizedRemoteURL(pushURL)})
+		remote := GitRemote{Name: name, FetchURL: sanitizedRemoteURL(fetchURL), PushURL: sanitizedRemoteURL(pushURL)}
+		if configured, configuredErr := runner.Run(ctx, root, nil, "config", "--get", "remote."+name+".url"); configuredErr == nil {
+			remote.ConfiguredURL = sanitizedRemoteURL(configured)
+		} else {
+			remote.ConfiguredURL = remote.FetchURL
+		}
+		status.Remotes = append(status.Remotes, remote)
 	}
-	return GitRepository{Root: root, OriginalRef: strings.TrimSpace(ref), OriginalCommit: strings.TrimSpace(commit), Remotes: remotes}, nil
+	return status, nil
+}
+
+func parseDirtyFiles(output string) []string {
+	fields := strings.Split(output, "\x00")
+	files := []string{}
+	for index := 0; index < len(fields); index++ {
+		entry := fields[index]
+		if len(entry) < 4 {
+			continue
+		}
+		files = append(files, entry[3:])
+		// Rename and copy records carry the original path as the next field.
+		if entry[0] == 'R' || entry[0] == 'C' {
+			index++
+		}
+	}
+	return files
+}
+
+// GitFileChange is one tracked file difference between two snapshots.
+type GitFileChange struct {
+	Status string `json:"status"`
+	Path   string `json:"path"`
+}
+
+// ListSnapshotChanges lists file-level changes from the destination to the source snapshot.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - runner: Git process boundary.
+//   - root: Repository root.
+//   - destinationCommit: Commit the destination branch points at.
+//   - sourceCommit: Commit the source branch points at.
+//
+// Returns:
+//   - []GitFileChange: Added, modified, and deleted files. A rename is a modification of the new path.
+//   - error: Comparison failure.
+func ListSnapshotChanges(ctx context.Context, runner GitRunner, root, destinationCommit, sourceCommit string) ([]GitFileChange, error) {
+	output, err := runner.Run(ctx, root, nil, "diff", "--name-status", "-z", destinationCommit, sourceCommit)
+	if err != nil {
+		return nil, fmt.Errorf("compare remote snapshots: %w", err)
+	}
+	return parseGitFileChanges(output), nil
+}
+
+// CountChanges totals file changes by kind.
+func CountChanges(changes []GitFileChange) GitSyncChanges {
+	counts := GitSyncChanges{}
+	for _, change := range changes {
+		switch change.Status {
+		case "A":
+			counts.Added++
+		case "D":
+			counts.Deleted++
+		default:
+			counts.Modified++
+		}
+	}
+	return counts
+}
+
+// CommitSummary describes one commit for display.
+type CommitSummary struct {
+	Commit      string
+	Subject     string
+	Author      string
+	CommittedAt time.Time
+}
+
+// DescribeCommit reads the subject, author, and commit date of one commit.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - runner: Git process boundary.
+//   - root: Repository root.
+//   - commit: Commit to describe.
+//
+// Returns:
+//   - CommitSummary: Display fields for the commit.
+//   - error: Lookup or parse failure.
+func DescribeCommit(ctx context.Context, runner GitRunner, root, commit string) (CommitSummary, error) {
+	output, err := runner.Run(ctx, root, nil, "log", "-1", "--format=%H%x00%s%x00%an%x00%cI", commit)
+	if err != nil {
+		return CommitSummary{}, fmt.Errorf("describe commit %s: %w", commit, err)
+	}
+	fields := strings.Split(strings.TrimSpace(output), "\x00")
+	if len(fields) != 4 {
+		return CommitSummary{}, fmt.Errorf("describe commit %s: unexpected output", commit)
+	}
+	committedAt, err := time.Parse(time.RFC3339, fields[3])
+	if err != nil {
+		return CommitSummary{}, fmt.Errorf("describe commit %s: %w", commit, err)
+	}
+	return CommitSummary{Commit: fields[0], Subject: fields[1], Author: fields[2], CommittedAt: committedAt}, nil
 }
 
 // FetchRemoteBranches fetches and enumerates one remote's branches.
@@ -231,12 +397,11 @@ func PlanGitSync(ctx context.Context, runner GitRunner, repository GitRepository
 	if strings.TrimSpace(selection.CommitMessage) == "" {
 		return GitSyncPlan{}, fmt.Errorf("commit message cannot be empty")
 	}
-	output, err := runner.Run(ctx, repository.Root, nil, "diff", "--name-status", "-z", selection.DestinationBranch.Commit, selection.SourceBranch.Commit)
+	files, err := ListSnapshotChanges(ctx, runner, repository.Root, selection.DestinationBranch.Commit, selection.SourceBranch.Commit)
 	if err != nil {
-		return GitSyncPlan{}, fmt.Errorf("compare remote snapshots: %w", err)
+		return GitSyncPlan{}, err
 	}
-	changes := parseGitChanges(output)
-	return GitSyncPlan{Repository: repository, Selection: selection, Changes: changes}, nil
+	return GitSyncPlan{Repository: repository, Selection: selection, Changes: CountChanges(files)}, nil
 }
 
 // ExecuteGitSync creates and pushes the synchronization commit.
@@ -317,6 +482,29 @@ func RunGitSync(ctx context.Context, runner GitRunner, directory, platform strin
 	_ = platform
 	_ = errorOutput
 	messages := terminaloutput.New(output, "git-sync", time.Now, terminaloutput.DetectColor(output))
+	return runGitSyncWizard(ctx, runner, directory, input, messages)
+}
+
+// RunGitSyncFallback runs the terminal workflow after explaining why the browser page was skipped.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - runner: Git process boundary.
+//   - directory: Invocation directory.
+//   - input: Terminal input.
+//   - output: Status and prompt output.
+//
+// Returns:
+//   - error: Discovery, input, authentication, or synchronization failure.
+func RunGitSyncFallback(ctx context.Context, runner GitRunner, directory string, input io.Reader, output io.Writer) error {
+	messages := terminaloutput.New(output, "git-sync", time.Now, terminaloutput.DetectColor(output))
+	if err := messages.Info("No graphical session was found; using the terminal workflow."); err != nil {
+		return err
+	}
+	return runGitSyncWizard(ctx, runner, directory, input, messages)
+}
+
+func runGitSyncWizard(ctx context.Context, runner GitRunner, directory string, input io.Reader, messages *terminaloutput.ToolOutput) error {
 	if err := messages.Info("Checking the repository and configured remotes..."); err != nil {
 		return err
 	}
@@ -530,28 +718,31 @@ func readChoice(reader *bufio.Reader, output *terminaloutput.ToolOutput, maximum
 	}
 }
 
-func parseGitChanges(output string) GitSyncChanges {
+func parseGitFileChanges(output string) []GitFileChange {
 	fields := strings.Split(output, "\x00")
-	changes := GitSyncChanges{}
+	changes := []GitFileChange{}
 	for index := 0; index < len(fields); index++ {
 		status := fields[index]
-		if status == "" {
+		if status == "" || index+1 >= len(fields) {
 			continue
 		}
-		switch status[0] {
-		case 'A':
-			changes.Added++
-		case 'D':
-			changes.Deleted++
-		default:
-			changes.Modified++
-		}
-		// Every status is followed by at least one path. Rename and copy
-		// records carry a second path.
 		index++
+		path := fields[index]
+		// Rename and copy records carry the new path second.
 		if status[0] == 'R' || status[0] == 'C' {
+			if index+1 >= len(fields) {
+				break
+			}
 			index++
+			path = fields[index]
+			changes = append(changes, GitFileChange{Status: "M", Path: path})
+			continue
 		}
+		kind := "M"
+		if status[0] == 'A' || status[0] == 'D' {
+			kind = status[:1]
+		}
+		changes = append(changes, GitFileChange{Status: kind, Path: path})
 	}
 	return changes
 }

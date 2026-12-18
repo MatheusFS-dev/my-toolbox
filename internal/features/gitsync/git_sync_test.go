@@ -338,3 +338,79 @@ func findGitBranch(t *testing.T, branches []GitBranch, name string) GitBranch {
 }
 
 func fixedOutputClock() time.Time { return time.Date(2026, 1, 2, 9, 32, 23, 0, time.UTC) }
+
+func TestInspectRepositoryReportsDirtyFilesWithoutFailing(t *testing.T) {
+	repository := newGitSyncRepository(t)
+	if err := os.WriteFile(filepath.Join(repository, "untracked.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status, err := InspectRepository(context.Background(), ExecGitRunner{}, repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.DirtyFiles) != 1 || status.DirtyFiles[0] != "untracked.txt" {
+		t.Fatalf("DirtyFiles = %#v", status.DirtyFiles)
+	}
+	if status.CurrentBranch != "main" || status.CurrentCommit == "" || len(status.Remotes) != 2 {
+		t.Fatalf("status = %#v", status)
+	}
+}
+
+func TestInspectRepositoryReportsAheadOfUpstream(t *testing.T) {
+	repository := newGitSyncRepository(t)
+	runGit(t, repository, "push", "-u", "origin", "main")
+	if err := os.WriteFile(filepath.Join(repository, "more.tex"), []byte("more\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repository, "add", "more.tex")
+	runGit(t, repository, "commit", "-m", "local only")
+	status, err := InspectRepository(context.Background(), ExecGitRunner{}, repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Upstream != "origin/main" || status.Ahead != 1 {
+		t.Fatalf("Upstream = %q, Ahead = %d", status.Upstream, status.Ahead)
+	}
+}
+
+func TestInspectRepositoryAcceptsOneRemote(t *testing.T) {
+	repository := newGitSyncRepository(t)
+	runGit(t, repository, "remote", "remove", "backup")
+	status, err := InspectRepository(context.Background(), ExecGitRunner{}, repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Remotes) != 1 || status.Remotes[0].ConfiguredURL == "" {
+		t.Fatalf("Remotes = %#v", status.Remotes)
+	}
+}
+
+func TestListSnapshotChangesReportsRenameAsModifiedNewPath(t *testing.T) {
+	repository := newGitSyncRepository(t)
+	before := strings.TrimSpace(runGit(t, repository, "rev-parse", "HEAD"))
+	runGit(t, repository, "mv", "paper.tex", "renamed.tex")
+	runGit(t, repository, "commit", "-m", "rename")
+	after := strings.TrimSpace(runGit(t, repository, "rev-parse", "HEAD"))
+	changes, err := ListSnapshotChanges(context.Background(), ExecGitRunner{}, repository, before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0] != (GitFileChange{Status: "M", Path: "renamed.tex"}) {
+		t.Fatalf("changes = %#v", changes)
+	}
+	if counts := CountChanges(changes); counts != (GitSyncChanges{Modified: 1}) {
+		t.Fatalf("counts = %#v", counts)
+	}
+}
+
+func TestDescribeCommitReadsSubjectAuthorAndDate(t *testing.T) {
+	repository := newGitSyncRepository(t)
+	commit := strings.TrimSpace(runGit(t, repository, "rev-parse", "HEAD"))
+	summary, err := DescribeCommit(context.Background(), ExecGitRunner{}, repository, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Subject != "initial" || summary.Author != "Git Sync Test" || summary.CommittedAt.IsZero() || summary.Commit != commit {
+		t.Fatalf("summary = %#v", summary)
+	}
+}

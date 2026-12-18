@@ -18,6 +18,7 @@ type UI interface {
 	Ask(question Question) (any, error)
 	Search(articles []Article) error
 	BrowseMacros(macros []Macro, runEnabled bool) (MacroSelection, error)
+	BrowsePrompts(prompts []Prompt) (PromptSelection, error)
 }
 
 // Executor discovers questions and runs fully configured commands.
@@ -46,6 +47,8 @@ type App struct {
 	ArticleRoot        string
 	MacroRoot          string
 	MacroWorkflow      MacroWorkflow
+	PromptRoot         string
+	PromptWorkflow     PromptWorkflow
 	Version            string
 	refreshRunner      func(string) error
 	componentInstalled func(string) (bool, error)
@@ -72,7 +75,7 @@ func (app App) Execute(arguments []string) error {
 		if len(arguments) != 1 {
 			return fmt.Errorf("tb __complete does not accept arguments")
 		}
-		names := []string{"help", "list", "macros", "search", "uninstall", "update", "version"}
+		names := []string{"help", "list", "macros", "prompts", "search", "uninstall", "update", "version"}
 		for _, command := range app.Catalog.Commands {
 			if command.SupportsEnvironment(app.Environment) {
 				names = append(names, command.Name)
@@ -156,6 +159,26 @@ func (app App) Execute(arguments []string) error {
 			return fmt.Errorf("macro workflow is unavailable")
 		}
 		return app.MacroWorkflow.Execute(selection)
+	case "prompts":
+		if len(arguments) != 1 {
+			return fmt.Errorf("tb prompts does not accept arguments")
+		}
+		warnings := app.Error
+		if warnings == nil {
+			warnings = output
+		}
+		prompts, err := loadPrompts(app.PromptRoot, warnings)
+		if err != nil {
+			return err
+		}
+		selection, err := app.UI.BrowsePrompts(prompts)
+		if err != nil {
+			return err
+		}
+		if app.PromptWorkflow == nil {
+			return fmt.Errorf("prompt workflow is unavailable")
+		}
+		return app.PromptWorkflow.Execute(selection)
 	case "update":
 		if len(arguments) != 1 {
 			return fmt.Errorf("tb update does not accept arguments")

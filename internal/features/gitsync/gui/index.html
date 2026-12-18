@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>git-sync</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1311; --card: #161d1a; --raised: #1d2622; --ink: #e4ebe7; --muted: #8d9a93; --line: #27312c;
+    --accent: #34b874; --accent-ink: #06140c; --accent-soft: rgba(52,184,116,.14); --accent-text: #7fdcaa;
+    --warn: #f0a640; --warn-soft: rgba(240,166,64,.12); --warn-text: #f5c27a;
+    --red: #f07a70; --blue: #82aaff; --radius: 12px;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+  .app { max-width: 1040px; margin: 0 auto; padding: 22px 28px 28px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: var(--accent-ink);
+          display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+  .title { font-weight: 650; font-size: 18px; }
+  .path { color: var(--muted); font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 12.5px; }
+  .spacer { flex: 1; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+          background: var(--raised); font-size: 12.5px; color: var(--ink); }
+  .chip.ok { background: var(--accent-soft); color: var(--accent-text); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn-text); }
+  .btn { border: 1px solid var(--line); background: var(--raised); border-radius: 9px; padding: 8px 14px;
+         font: inherit; cursor: pointer; color: var(--ink); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+  .btn.big { padding: 12px 16px; width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; }
+  .btn.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .badge { background: var(--accent-soft); color: var(--accent-text); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
+  .btn.primary .badge { background: rgba(6,20,12,.18); color: var(--accent-ink); }
+  .grid { display: grid; grid-template-columns: 1fr 230px 1fr; gap: 16px; align-items: stretch; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .card h3 { margin: 0 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .card .name { font-size: 17px; font-weight: 650; margin-bottom: 2px; }
+  .url { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .url + .row { margin-top: 12px; }
+  .row .k { color: var(--muted); }
+  select { font: inherit; border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; background: var(--bg); color: var(--ink); }
+  .commit { font-size: 13px; margin-top: 12px; padding: 10px 12px; background: var(--raised); border-radius: 9px; }
+  .commit .msg { font-weight: 600; }
+  .commit .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .hash { font-family: ui-monospace, monospace; color: var(--blue); }
+  .newer { color: var(--accent-text); font-weight: 600; }
+  .middle { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+  .middle .caption { color: var(--muted); font-size: 12px; text-align: center; }
+  .banner { margin: 16px 0; padding: 11px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); display: flex; gap: 10px; align-items: center; }
+  .banner.warn { background: var(--warn-soft); color: var(--warn-text); }
+  .banner b { color: var(--ink); }
+  .preview { margin-top: 0; }
+  .preview .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .preview .head .name { font-size: 16px; }
+  .files { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .files li { display: flex; gap: 12px; padding: 7px 12px; font-family: ui-monospace, monospace; font-size: 12.5px; border-top: 1px solid var(--line); }
+  .files li:first-child { border-top: none; }
+  .st { width: 18px; font-weight: 700; text-align: center; }
+  .st.M { color: var(--blue); } .st.A { color: var(--accent-text); } .st.D { color: var(--red); }
+  .bottom { display: flex; gap: 12px; align-items: end; margin-top: 14px; }
+  label.field { flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); }
+  input[type=text], input[type=password] { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; background: var(--bg); }
+  input:disabled { color: var(--muted); }
+  .fine { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .steps { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .steps li:first-child { border-top: none; }
+  .steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  code { font-family: ui-monospace, monospace; background: var(--raised); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+  .two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+  .radio { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 14px; }
+
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .banner.err { background: rgba(240,122,112,.12); color: var(--red); }
+  .banner .grow { flex: 1; }
+  .banner .btn { padding: 4px 10px; }
+  a.link { color: var(--accent-text); text-decoration: none; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: turn .8s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  .more { color: var(--muted); font-size: 12.5px; padding: 7px 12px; border-top: 1px solid var(--line); }
+  .adv { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .adv .grp { display: flex; flex-direction: column; gap: 6px; }
+  .adv .grp .row2 { display: flex; gap: 8px; }
+  .adv select { flex: 1; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .err-text { color: var(--red); font-size: 12.5px; margin-top: 8px; }
+  .gone { text-align: center; padding: 60px 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+"use strict";
+
+const app = {
+  state: null, preview: null, direction: null, busy: "", error: "", notice: "",
+  repoBranch: "", overleafBranch: "", message: "", remember: "secure", advanced: false,
+  custom: { sourceRemote: "", sourceBranch: "", destinationRemote: "", destinationBranch: "" },
+  stopped: false, success: "",
+};
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (key === "class") el.className = value;
+    else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else if (key === "value") el.value = value;
+    else if (typeof value === "boolean") el[key] = value;
+    else if (value != null) el.setAttribute(key, value);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+async function readJSON(response) {
+  let body = {};
+  try { body = await response.json(); } catch (_) { /* empty body */ }
+  if (!response.ok) {
+    const failure = new Error(body.error || "Request failed.");
+    failure.status = response.status;
+    failure.authRemote = body.authRemote || "";
+    throw failure;
+  }
+  return body;
+}
+
+async function loadState() {
+  return readJSON(await fetch("api/state", { cache: "no-store" }));
+}
+
+async function post(path, body) {
+  return readJSON(await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  }));
+}
+
+function ago(iso) {
+  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
+  for (const [name, size] of units) {
+    if (seconds >= size) {
+      const count = Math.floor(seconds / size);
+      return count + " " + name + (count === 1 ? "" : "s") + " ago";
+    }
+  }
+  return "just now";
+}
+
+function remoteByName(name) {
+  return (app.state.remotes || []).find((remote) => remote.name === name);
+}
+
+function branchOf(remote, name) {
+  return remote && remote.branches.find((branch) => branch.name === name);
+}
+
+async function work(label, action) {
+  app.busy = label; app.error = ""; app.success = "";
+  render();
+  try { await action(); }
+  catch (failure) { handleFailure(failure); }
+  app.busy = "";
+  render();
+}
+
+function handleFailure(failure) {
+  if (failure.status === 409) {
+    app.error = failure.message;
+    app.preview = null;
+    app.refreshAfter = true;
+  } else {
+    app.error = failure.message || "Something went wrong.";
+  }
+  if (failure.name === "TypeError") app.error = "Lost contact with git-sync. You can close this tab.";
+}
+
+async function refresh() {
+  await work("Checking the repository and fetching remotes…", async () => {
+    app.state = await loadState();
+    applyDefaults();
+    app.preview = null;
+    await autoPreview();
+  });
+}
+
+function applyDefaults() {
+  const pair = app.state.pair;
+  if (!pair) return;
+  if (!branchOf(remoteByName(pair.repositoryRemote), app.repoBranch)) app.repoBranch = pair.repositoryBranch;
+  if (!branchOf(remoteByName(pair.overleafRemote), app.overleafBranch)) app.overleafBranch = pair.overleafBranch;
+}
+
+function directionEndpoints(direction) {
+  const pair = app.state.pair;
+  if (direction === "to-overleaf") {
+    return { sourceRemote: pair.repositoryRemote, sourceBranch: app.repoBranch, destinationRemote: pair.overleafRemote, destinationBranch: app.overleafBranch };
+  }
+  return { sourceRemote: pair.overleafRemote, sourceBranch: app.overleafBranch, destinationRemote: pair.repositoryRemote, destinationBranch: app.repoBranch };
+}
+
+async function autoPreview() {
+  const pair = app.state.pair;
+  if (!pair || !pair.repositoryBranch || !pair.overleafBranch) return;
+  if (pair.suggested === "to-overleaf" || pair.suggested === "from-overleaf") {
+    app.direction = pair.suggested;
+    app.preview = await post("api/preview", directionEndpoints(pair.suggested));
+    app.message = app.preview.defaultMessage;
+  }
+}
+
+function choose(direction) {
+  work("Comparing the two sides…", async () => {
+    app.direction = direction;
+    app.preview = await post("api/preview", directionEndpoints(direction));
+    app.message = app.preview.defaultMessage;
+  });
+}
+
+function previewCustom() {
+  work("Comparing the two sides…", async () => {
+    app.direction = "custom";
+    app.preview = await post("api/preview", app.custom);
+    app.message = app.preview.defaultMessage;
+  });
+}
+
+function changeBranch(side, value) {
+  if (side === "repo") app.repoBranch = value; else app.overleafBranch = value;
+  app.preview = null;
+  if (app.direction === "to-overleaf" || app.direction === "from-overleaf") choose(app.direction); else render();
+}
+
+function sync() {
+  const shown = app.preview;
+  work("Synchronizing…", async () => {
+    const outcome = await post("api/sync", {
+      sourceRemote: shown.sourceRemote, sourceBranch: shown.sourceBranch,
+      destinationRemote: shown.destinationRemote, destinationBranch: shown.destinationBranch,
+      sourceCommit: shown.sourceCommit, destinationCommit: shown.destinationCommit, message: app.message,
+    });
+    app.state = await loadState();
+    applyDefaults();
+    app.preview = null;
+    app.success = outcome.noChanges
+      ? "Both sides already match. Nothing was pushed."
+      : "Synchronized " + shown.sourceRemote + "/" + shown.sourceBranch + " to " + shown.destinationRemote + "/" + shown.destinationBranch + " in commit " + outcome.commit.slice(0, 7) + ".";
+  });
+}
+
+function connect(nameInput, linkInput) {
+  work("Adding the remote and fetching it…", async () => {
+    app.state = await post("api/connect", { name: nameInput.value.trim(), link: linkInput.value.trim() });
+    app.notice = app.state.notice || "";
+    applyDefaults();
+    app.preview = null;
+    await autoPreview();
+  });
+}
+
+function signIn(remote, tokenInput) {
+  const token = tokenInput.value;
+  tokenInput.value = "";
+  work("Signing in to " + remote + "…", async () => {
+    app.state = await post("api/signin", { remote: remote, username: "git", token: token, remember: app.remember });
+    applyDefaults();
+    app.preview = null;
+    await autoPreview();
+  });
+}
+
+async function done() {
+  try { await post("api/close", {}); } catch (_) { /* already stopped */ }
+  app.stopped = true;
+  render();
+}
+
+// ---- rendering -------------------------------------------------------------
+
+function banner(kind, ...content) { return h("div", { class: "banner " + kind }, ...content); }
+
+function header() {
+  const state = app.state;
+  const chips = [];
+  if (state) {
+    if (state.currentBranch) chips.push(h("span", { class: "chip" }, "branch ", h("b", {}, state.currentBranch)));
+    const dirty = state.dirtyFiles.length;
+    chips.push(dirty === 0
+      ? h("span", { class: "chip ok" }, "● Working tree clean")
+      : h("span", { class: "chip warn" }, "● " + dirty + " local change" + (dirty === 1 ? "" : "s")));
+  }
+  return h("header", {},
+    h("div", { class: "logo" }, "⇄"),
+    h("div", {}, h("div", { class: "title" }, "git-sync"), h("div", { class: "path" }, state ? state.displayRoot : "")),
+    h("div", { class: "spacer" }),
+    chips,
+    h("button", { class: "btn", disabled: !!app.busy || app.stopped, onclick: refresh }, "↻ Refresh"),
+    h("button", { class: "btn", disabled: app.stopped, onclick: done }, "Done"));
+}
+
+function remoteCard(title, remote, name, extra) {
+  return h("div", { class: "card" },
+    h("h3", {}, title),
+    h("div", { class: "name" }, name,
+      remote.projectPage ? h("a", { class: "link", href: remote.projectPage, target: "_blank", rel: "noopener noreferrer", style: "font-size:12.5px;font-weight:500;margin-left:8px" }, "Open project ↗") : null),
+    h("div", { class: "url" }, remote.url),
+    extra);
+}
+
+function branchRow(remote, selected, side) {
+  const options = remote.branches.map((branch) =>
+    h("option", { value: branch.name, selected: branch.name === selected }, branch.name + (branch.default ? " (default)" : "")));
+  return h("div", { class: "row" }, h("span", { class: "k" }, "Branch"),
+    options.length > 1
+      ? h("select", { disabled: !!app.busy, onchange: (event) => changeBranch(side, event.target.value) }, options)
+      : h("span", {}, selected || "—"));
+}
+
+function commitBox(branch) {
+  if (!branch) return null;
+  return h("div", { class: "commit" },
+    h("div", { class: "msg" }, branch.subject || "(no message)"),
+    h("div", { class: "meta" }, h("span", { class: "hash" }, branch.commit.slice(0, 7)), " · " + branch.author + " · " + ago(branch.committedAt)));
+}
+
+function sideBody(remote, selected, side) {
+  if (remote.error) return [h("div", { class: "err-text" }, remote.error)];
+  return [branchRow(remote, selected, side), commitBox(branchOf(remote, selected))];
+}
+
+function signInCard(remoteName) {
+  const tokenInput = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste the token here" });
+  const modes = [["secure", "Save in the secure credential manager"], ["plaintext", "Save as plain text (not encrypted)"], ["session", "Use only for this session"]];
+  return h("div", { class: "card" },
+    h("h3", {}, "Sign in"),
+    h("div", { class: "name" }, "Overleaf token for " + remoteName),
+    h("ol", { class: "steps" },
+      h("li", {}, h("div", {}, "On Overleaf, open ", h("b", {}, "Account Settings"), ".")),
+      h("li", {}, h("div", {}, "Under ", h("b", {}, "Git integration"), ", generate a token and copy it."))),
+    h("div", { class: "bottom" }, h("label", { class: "field" }, "Username", h("input", { type: "text", value: "git", disabled: true }))),
+    h("div", { class: "bottom" }, h("label", { class: "field" }, "Token", tokenInput)),
+    h("div", { class: "radio" }, modes.map(([value, label]) =>
+      h("label", {}, h("input", { type: "radio", name: "remember", checked: app.remember === value, onchange: () => { app.remember = value; } }), " " + label))),
+    h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: () => signIn(remoteName, tokenInput) }, "Sign in")),
+    h("div", { class: "fine" }, "The token goes straight to Git. It is never shown, logged, or put in a command line."));
+}
+
+function setupView() {
+  const linkInput = h("input", { type: "text", placeholder: "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", spellcheck: "false" });
+  const nameInput = h("input", { type: "text", value: "overleaf", spellcheck: "false" });
+  return [
+    banner("warn", h("span", {}, "No Overleaf remote was found in this repository. Connect one to start syncing.")),
+    h("div", { class: "two" },
+      h("div", { class: "card" },
+        h("h3", {}, "Connect Overleaf"),
+        h("div", { class: "name" }, "Get your project's Git link"),
+        h("ol", { class: "steps" },
+          h("li", {}, h("div", {}, "Open the project on ", h("b", {}, "overleaf.com"), ".")),
+          h("li", {}, h("div", {}, "Open ", h("b", {}, "Menu"), " (top left) and choose ", h("b", {}, "Git"), ".")),
+          h("li", {}, h("div", {}, "Copy the link. It looks like ", h("code", {}, "https://git.overleaf.com/<project-id>"), ".")),
+          h("li", {}, h("div", {}, "Paste it below and click ", h("b", {}, "Connect"), ". git-sync adds it as a remote and fetches it."))),
+        h("div", { class: "bottom" },
+          h("label", { class: "field" }, "Overleaf Git link", linkInput),
+          h("label", { class: "field", style: "flex:0 0 130px" }, "Remote name", nameInput)),
+        h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: () => connect(nameInput, linkInput) }, "Connect")),
+        h("div", { class: "fine" }, "Git access to Overleaf may require a paid Overleaf plan.")),
+      h("div", { class: "card" },
+        h("h3", {}, "Sign in"),
+        h("div", { class: "name" }, "Overleaf token"),
+        h("ol", { class: "steps" },
+          h("li", {}, h("div", {}, "On Overleaf, open ", h("b", {}, "Account Settings"), ".")),
+          h("li", {}, h("div", {}, "Under ", h("b", {}, "Git integration"), ", generate a token and copy it.")),
+          h("li", {}, h("div", {}, "After you connect, git-sync asks for it here."))),
+        h("div", { class: "fine" }, "The token goes straight to Git. It is never shown, logged, or put in a command line."))),
+  ];
+}
+
+function previewCard() {
+  const preview = app.preview;
+  if (!preview) return null;
+  const dirty = app.state.dirtyFiles.length > 0;
+  const label = preview.total === 0 ? "Nothing to sync" : "Sync " + preview.total + " file" + (preview.total === 1 ? "" : "s");
+  const title = app.direction === "to-overleaf" ? "Send to Overleaf" : app.direction === "from-overleaf" ? "Bring from Overleaf" : "Custom sync";
+  const messageInput = h("input", { type: "text", value: app.message, oninput: (event) => { app.message = event.target.value; } });
+  const rows = preview.files.map((file) => h("li", {}, h("span", { class: "st " + file.status }, file.status), file.path));
+  if (preview.total > preview.files.length) rows.push(h("li", { class: "more" }, "…and " + (preview.total - preview.files.length) + " more files"));
+  return h("div", { class: "card preview" },
+    h("div", { class: "head" }, h("div", { class: "name" }, title),
+      h("div", { class: "path" }, preview.sourceRemote + "/" + preview.sourceBranch + " → " + preview.destinationRemote + "/" + preview.destinationBranch)),
+    preview.total === 0 ? h("div", { class: "fine" }, "The tracked files on both sides are identical.") : h("ul", { class: "files" }, rows),
+    h("div", { class: "bottom" },
+      h("label", { class: "field" }, "Commit message", messageInput),
+      h("button", { class: "btn primary", disabled: !!app.busy || preview.total === 0 || dirty, onclick: sync }, label)),
+    dirty ? h("div", { class: "err-text" }, "Commit or remove your local changes before syncing: " + app.state.dirtyFiles.slice(0, 5).join(", ") + (app.state.dirtyFiles.length > 5 ? ", …" : "")) : null,
+    h("div", { class: "fine" }, "Creates one normal commit on top of " + preview.destinationRemote + "/" + preview.destinationBranch + " and pushes it. History is kept and no force push is used. Files listed as D are removed from " + preview.destinationRemote + "/" + preview.destinationBranch + " and remain in its history."));
+}
+
+function advancedView() {
+  const remotes = app.state.remotes.filter((remote) => remote.branches.length > 0);
+  const custom = app.custom;
+  if (!remoteByName(custom.sourceRemote)) { custom.sourceRemote = remotes.length ? remotes[0].name : ""; custom.sourceBranch = ""; }
+  if (!remoteByName(custom.destinationRemote)) { custom.destinationRemote = remotes.length > 1 ? remotes[1].name : custom.sourceRemote; custom.destinationBranch = ""; }
+  const group = (title, remoteKey, branchKey) => {
+    const remote = remoteByName(custom[remoteKey]);
+    const branches = remote ? remote.branches : [];
+    if (!branchOf(remote, custom[branchKey]) && branches.length) custom[branchKey] = branches[0].name;
+    return h("div", { class: "grp" }, h("div", { class: "k" }, title),
+      h("div", { class: "row2" },
+        h("select", { onchange: (event) => { custom[remoteKey] = event.target.value; custom[branchKey] = ""; render(); } },
+          remotes.map((item) => h("option", { value: item.name, selected: item.name === custom[remoteKey] }, item.name))),
+        h("select", { onchange: (event) => { custom[branchKey] = event.target.value; } },
+          branches.map((item) => h("option", { value: item.name, selected: item.name === custom[branchKey] }, item.name)))));
+  };
+  const details = h("details", { open: app.advanced, ontoggle: (event) => { app.advanced = event.target.open; } },
+    h("summary", {}, "Advanced: choose any remote and branch"),
+    h("div", { class: "adv" }, group("Source", "sourceRemote", "sourceBranch"), group("Destination", "destinationRemote", "destinationBranch")),
+    h("div", { class: "bottom" }, h("button", { class: "btn", disabled: !!app.busy || remotes.length === 0, onclick: previewCustom }, "Preview")));
+  return details;
+}
+
+function connectedView() {
+  const state = app.state, pair = state.pair;
+  const parts = [];
+  const repository = remoteByName(pair.repositoryRemote), overleaf = remoteByName(pair.overleafRemote);
+  const needsToken = state.remotes.filter((remote) => remote.authRequired);
+  const overleafCard = overleaf.authRequired ? signInCard(overleaf.name)
+    : remoteCard("Overleaf", overleaf, overleaf.name, sideBody(overleaf, app.overleafBranch, "overleaf"));
+  const usable = !repository.error && !overleaf.error && pair.repositoryBranch && pair.overleafBranch;
+  const badge = (count) => h("span", { class: "badge" }, count);
+  const suggestedToOverleaf = pair.suggested === "to-overleaf", suggestedFrom = pair.suggested === "from-overleaf";
+  const showCounts = usable && app.repoBranch === pair.repositoryBranch && app.overleafBranch === pair.overleafBranch;
+  parts.push(h("div", { class: "grid" },
+    remoteCard("Repository", repository, repository.name, sideBody(repository, app.repoBranch, "repo")),
+    h("div", { class: "middle" },
+      h("button", { class: "btn big" + (suggestedToOverleaf ? " primary" : "") + (app.direction === "to-overleaf" ? " selected" : ""), disabled: !!app.busy || !usable, onclick: () => choose("to-overleaf") },
+        "Send to Overleaf", h("span", {}, "→ ", showCounts ? badge(pair.toOverleaf) : null)),
+      h("button", { class: "btn big" + (suggestedFrom ? " primary" : "") + (app.direction === "from-overleaf" ? " selected" : ""), disabled: !!app.busy || !usable, onclick: () => choose("from-overleaf") },
+        "← Bring from Overleaf", showCounts ? badge(pair.fromOverleaf) : h("span")),
+      h("div", { class: "caption" }, "Badges count the files that differ")),
+    overleafCard));
+  if (needsToken.length === 0 && usable) {
+    if (pair.suggested === "in-sync") parts.push(banner("", h("span", {}, "★"), h("span", {}, "Both sides match. There is nothing to sync.")));
+    else if (suggestedFrom) parts.push(banner("", h("span", {}, "★"), h("span", {}, "Overleaf has the newer edits. Suggested direction: ", h("b", {}, "Bring from Overleaf"), ".")));
+    else if (suggestedToOverleaf) parts.push(banner("", h("span", {}, "★"), h("span", {}, "The repository has the newer edits. Suggested direction: ", h("b", {}, "Send to Overleaf"), ".")));
+  }
+  for (const remote of state.remotes) {
+    if (remote.authRequired && remote.name !== overleaf.name) parts.push(signInCard(remote.name));
+  }
+  parts.push(previewCard());
+  if (state.ahead > 0 && state.upstream === pair.repositoryRemote + "/" + app.repoBranch) {
+    parts.push(banner("warn", h("span", {}, "⚠"), h("span", {}, "Your local ", h("b", {}, state.currentBranch), " has " + state.ahead + " commit" + (state.ahead === 1 ? "" : "s") + " that " + (state.ahead === 1 ? "is" : "are") + " not on " + pair.repositoryRemote + ". " + (state.ahead === 1 ? "It is" : "They are") + " not included. Push " + (state.ahead === 1 ? "it" : "them") + " first if Overleaf should get " + (state.ahead === 1 ? "it" : "them") + ".")));
+  }
+  parts.push(advancedView());
+  return parts;
+}
+
+function missingRepositoryView() {
+  const overleaf = app.state.remotes.find((remote) => remote.kind === "overleaf");
+  return [
+    banner("warn", h("span", {}, "⚠"), h("span", {}, "Only the Overleaf remote exists. Add the repository you want to sync with, then refresh:")),
+    h("div", { class: "card" }, h("h3", {}, "Add a repository remote"), h("div", { class: "name" }, h("code", {}, "git remote add origin <url>")),
+      h("div", { class: "fine" }, "Run it in " + app.state.displayRoot + ".")),
+    overleaf && overleaf.authRequired ? signInCard(overleaf.name) : null,
+  ];
+}
+
+function view() {
+  if (app.stopped) return [h("div", { class: "gone" }, "git-sync has stopped. You can close this tab.")];
+  const parts = [];
+  if (app.busy) parts.push(banner("", h("span", { class: "spin" }), h("span", {}, app.busy)));
+  if (app.error) {
+    parts.push(banner("err", h("span", { class: "grow" }, app.error),
+      app.refreshAfter ? h("button", { class: "btn", onclick: () => { app.refreshAfter = false; refresh(); } }, "Refresh") : null));
+  }
+  if (app.success) parts.push(banner("", h("span", {}, "✓"), h("span", {}, app.success)));
+  if (app.notice) parts.push(banner("", h("span", {}, "ℹ"), h("span", {}, app.notice)));
+  if (!app.state) return parts.length ? parts : [banner("", h("span", { class: "spin" }), h("span", {}, "Checking the repository and fetching remotes…"))];
+  if (app.state.setup) parts.push(...setupView());
+  else if (app.state.repositoryMissing) parts.push(...missingRepositoryView());
+  else if (app.state.pair) parts.push(...connectedView());
+  return parts;
+}
+
+function render() {
+  const root = document.getElementById("app");
+  root.replaceChildren(header(), ...view());
+}
+
+// ---- keep the server alive while this page is open -------------------------
+
+async function holdAlive() {
+  try {
+    const response = await fetch("api/alive", { cache: "no-store" });
+    const reader = response.body.getReader();
+    while (!(await reader.read()).done) { /* each chunk is a sign of life */ }
+  } catch (_) { /* the server stopped or the network dropped */ }
+}
+
+setInterval(() => { post("api/heartbeat", {}).catch(() => {}); }, 5000);
+holdAlive();
+render();
+refresh();
+</script>
+</body>
+</html>

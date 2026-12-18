@@ -22,14 +22,16 @@ func writeTestMacro(t *testing.T, root, relative, content string) {
 }
 
 type fakeUI struct {
-	selected       []string
-	answers        map[string]any
-	err            error
-	commands       []Command
-	articles       []Article
-	macros         []Macro
-	macroSelection MacroSelection
-	asked          []Question
+	selected        []string
+	answers         map[string]any
+	err             error
+	commands        []Command
+	articles        []Article
+	macros          []Macro
+	macroSelection  MacroSelection
+	prompts         []Prompt
+	promptSelection PromptSelection
+	asked           []Question
 }
 
 func (ui *fakeUI) Select(commands []Command) ([]string, error) {
@@ -53,6 +55,62 @@ func (ui *fakeUI) Search(articles []Article) error {
 func (ui *fakeUI) BrowseMacros(macros []Macro, runEnabled bool) (MacroSelection, error) {
 	ui.macros = append([]Macro(nil), macros...)
 	return ui.macroSelection, ui.err
+}
+
+func (ui *fakeUI) BrowsePrompts(prompts []Prompt) (PromptSelection, error) {
+	ui.prompts = append([]Prompt(nil), prompts...)
+	return ui.promptSelection, ui.err
+}
+
+type fakePromptWorkflow struct {
+	selection PromptSelection
+	calls     int
+}
+
+func (workflow *fakePromptWorkflow) Execute(selection PromptSelection) error {
+	workflow.selection = selection
+	workflow.calls++
+	return nil
+}
+
+func TestPromptsLoadsLibraryRejectsArgumentsAndExecutesSelection(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "demo", "PROMPT.md"), []byte("---\ntitle: Demo\ndescription: D\n---\nBody"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ui := &fakeUI{promptSelection: PromptSelection{Action: PromptActionDownload}}
+	workflow := &fakePromptWorkflow{}
+	app := App{Catalog: testCatalog("tool"), Environment: "linux-native", UI: ui, PromptRoot: root, PromptWorkflow: workflow, Output: &bytes.Buffer{}}
+	if err := app.Execute([]string{"prompts"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ui.prompts) != 1 || ui.prompts[0].Title != "Demo" {
+		t.Fatalf("prompts = %#v", ui.prompts)
+	}
+	if workflow.calls != 1 || workflow.selection.Action != PromptActionDownload {
+		t.Fatalf("workflow = %#v", workflow)
+	}
+	if err := app.Execute([]string{"prompts", "extra"}); err == nil || err.Error() != "tb prompts does not accept arguments" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPromptsCancelledBrowserSkipsWorkflow(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "demo", "PROMPT.md"), []byte("---\ntitle: Demo\ndescription: D\n---\nBody"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	workflow := &fakePromptWorkflow{}
+	app := App{Catalog: testCatalog("tool"), Environment: "linux-native", UI: &fakeUI{err: ErrCancelled}, PromptRoot: root, PromptWorkflow: workflow, Output: &bytes.Buffer{}}
+	if err := app.Execute([]string{"prompts"}); !errors.Is(err, ErrCancelled) || workflow.calls != 0 {
+		t.Fatalf("err = %v calls = %d", err, workflow.calls)
+	}
 }
 
 type fakeMacroWorkflow struct {
@@ -205,7 +263,7 @@ func TestCompletePrintsSortedBuiltinsAndSupportedCatalogCommands(t *testing.T) {
 	if err := app.Execute([]string{"__complete"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "alpha\ndirect\nhelp\nlist\nmacros\nsearch\nuninstall\nupdate\nversion\nzeta\n"
+	want := "alpha\ndirect\nhelp\nlist\nmacros\nprompts\nsearch\nuninstall\nupdate\nversion\nzeta\n"
 	if output.String() != want {
 		t.Fatalf("completion output = %q, want %q", output.String(), want)
 	}
@@ -222,15 +280,15 @@ func TestRepositoryCompletionCandidatesMatchEachEnvironment(t *testing.T) {
 	}{
 		{
 			environment: "linux-native",
-			want:        "add-alias\nbootstrap-python-from-venv\nchange-grub-order\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-monitor\ninstall-opencode\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\ninstall-vscode-nautilus\nisolate-gpu\nlist\nlocal-llm\nmacros\nmount-drive\nsearch\nset-english-us-locale\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-alacritty\nsetup-kitty\nsetup-venv\ntoggle-nopasswd-sudo\ntoggle-polkit-prompts\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
+			want:        "add-alias\nbootstrap-python-from-venv\nchange-grub-order\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-monitor\ninstall-opencode\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\ninstall-vscode-nautilus\nisolate-gpu\nlist\nlocal-llm\nmacros\nmount-drive\nprompts\nsearch\nset-english-us-locale\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-alacritty\nsetup-kitty\nsetup-venv\ntoggle-nopasswd-sudo\ntoggle-polkit-prompts\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
 		},
 		{
 			environment: "linux-wsl",
-			want:        "add-alias\nbootstrap-python-from-venv\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-monitor\ninstall-opencode\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\nlist\nlocal-llm\nmacros\nsearch\nset-default-cwd\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-venv\nsetup-wsl\ntoggle-nopasswd-sudo\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
+			want:        "add-alias\nbootstrap-python-from-venv\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-monitor\ninstall-opencode\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\nlist\nlocal-llm\nmacros\nprompts\nsearch\nset-default-cwd\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-venv\nsetup-wsl\ntoggle-nopasswd-sudo\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
 		},
 		{
 			environment: "windows",
-			want:        "create-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\nlist\nmacros\nsearch\nset-terminal-hotkey\nset-vscode-wsl-cwd\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-windows\nuninstall\nuninstall-stress-gpu\nupdate\nversion\n",
+			want:        "create-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\nlist\nmacros\nprompts\nsearch\nset-terminal-hotkey\nset-vscode-wsl-cwd\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-windows\nuninstall\nuninstall-stress-gpu\nupdate\nversion\n",
 		},
 	}
 	for _, test := range tests {

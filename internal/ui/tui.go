@@ -17,10 +17,11 @@ import (
 
 // HuhUI renders interactive selection, article search, and typed forms.
 type HuhUI struct {
-	stdout    io.Writer
-	stderr    io.Writer
-	runSearch func(tea.Model) (tea.Model, error)
-	runMacros func(tea.Model) (tea.Model, error)
+	stdout     io.Writer
+	stderr     io.Writer
+	runSearch  func(tea.Model) (tea.Model, error)
+	runMacros  func(tea.Model) (tea.Model, error)
+	runPrompts func(tea.Model) (tea.Model, error)
 }
 
 // BrowseMacros opens the bundled macro browser.
@@ -42,6 +43,29 @@ func (ui HuhUI) BrowseMacros(macros []Macro, runEnabled bool) (MacroSelection, e
 	model, ok := final.(macroModel)
 	if !ok {
 		return MacroSelection{}, fmt.Errorf("macro browser returned an invalid model")
+	}
+	return model.result()
+}
+
+// BrowsePrompts opens the bundled prompt browser.
+func (ui HuhUI) BrowsePrompts(prompts []Prompt) (PromptSelection, error) {
+	run := ui.runPrompts
+	if run == nil {
+		run = func(model tea.Model) (tea.Model, error) {
+			output := ui.stderr
+			if output == nil {
+				output = os.Stderr
+			}
+			return tea.NewProgram(model, tea.WithOutput(output)).Run()
+		}
+	}
+	final, err := run(newPromptModel(prompts, maxPresentationWidth, 24))
+	if err != nil {
+		return PromptSelection{}, err
+	}
+	model, ok := final.(promptModel)
+	if !ok {
+		return PromptSelection{}, fmt.Errorf("prompt browser returned an invalid model")
 	}
 	return model.result()
 }

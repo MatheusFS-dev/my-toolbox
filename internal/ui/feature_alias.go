@@ -3,6 +3,7 @@ package ui
 import (
 	"charm.land/huh/v2"
 	"github.com/MatheusFS-dev/my-toolbox/internal/features/macros"
+	"github.com/MatheusFS-dev/my-toolbox/internal/features/prompts"
 	"github.com/MatheusFS-dev/my-toolbox/internal/features/search"
 	"github.com/MatheusFS-dev/my-toolbox/internal/protocol"
 )
@@ -27,6 +28,15 @@ type MacroAction = macros.MacroAction
 const (
 	MacroActionRun      = macros.MacroActionRun
 	MacroActionDownload = macros.MacroActionDownload
+)
+
+type Prompt = prompts.Prompt
+type PromptSelection = prompts.PromptSelection
+type PromptAction = prompts.PromptAction
+
+const (
+	PromptActionCopy     = prompts.PromptActionCopy
+	PromptActionDownload = prompts.PromptActionDownload
 )
 
 type macroDriver = macros.MacroDriver

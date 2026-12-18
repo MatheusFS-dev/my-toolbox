@@ -7,6 +7,8 @@ USAGE
     Select supported tools interactively and run them in catalog order.
   tb macros
     Browse, run, or download bundled macros.
+  tb prompts
+    Copy or download bundled agent prompts.
   tb search
     Browse and search the bundled Markdown guides.
   tb <tool> [arguments...]

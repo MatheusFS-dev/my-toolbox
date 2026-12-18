@@ -69,6 +69,8 @@ func TestPlainHelpHasExactHierarchyAndWrapping(t *testing.T) {
 		"    Select supported tools interactively and run them in catalog order.\n" +
 		"  tb macros\n" +
 		"    Browse, run, or download bundled macros.\n" +
+		"  tb prompts\n" +
+		"    Copy or download bundled agent prompts.\n" +
 		"  tb search\n" +
 		"    Browse and search the bundled Markdown guides.\n" +
 		"  tb <tool> [arguments...]\n" +

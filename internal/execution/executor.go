@@ -302,7 +302,11 @@ func (executor ProcessExecutor) Run(command Command, answers map[string]any, arg
 		if len(arguments) != 0 {
 			return fmt.Errorf("git-sync does not accept arguments")
 		}
-		return gitsync.RunGitSync(context.Background(), gitsync.ExecGitRunner{Input: executor.Input}, gitsync.CurrentDirectory(), executor.Platform, executor.Input, executor.Output, executor.Error)
+		runner := gitsync.ExecGitRunner{Input: executor.Input}
+		if gitsync.GraphicalSessionAvailable(executor.Environment, os.Getenv) {
+			return gitsync.RunGitSyncGUI(context.Background(), runner, gitsync.CurrentDirectory(), executor.Environment, executor.Output, gitsync.OpenBrowser(executor.Environment))
+		}
+		return gitsync.RunGitSyncFallback(context.Background(), runner, gitsync.CurrentDirectory(), executor.Input, executor.Output)
 	}
 	if command.Protocol == "builtin" || command.Name == "update" {
 		return executor.Builtins.Run(command.Name, arguments)

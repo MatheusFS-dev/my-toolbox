@@ -307,7 +307,7 @@ func TestRepositoryCatalogUsesApprovedCategoriesAndDescriptions(t *testing.T) {
 		"bootstrap-python-from-venv":      "Generate requirements, `pyproject.toml`, and `.python-version` from imports found in Python files and optional notebooks. Preserves unrelated TOML, stops on ambiguous input, and can run `uv lock`.",
 		"create-project-template":         "Merge the packaged project template into an existing directory without deleting destination-only files. Checks every conflict before asking to overwrite and does not create backups.",
 		"reset-git-history":               "Replace the current branch history with one commit and force-push it to origin after explicit confirmation. Deletes other local refs and reflogs.",
-		"git-sync":                        "Synchronize tracked files between two remote branches while preserving destination history and never force-pushing.",
+		"git-sync":                        "Open a local browser page to sync a repository with Overleaf or between any two remote branches. Preserves destination history and never force-pushes.",
 	}
 	if len(catalog.Commands) != len(wantDescriptions) {
 		t.Fatalf("catalog command count = %d, want %d", len(catalog.Commands), len(wantDescriptions))

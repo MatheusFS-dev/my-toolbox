@@ -418,3 +418,29 @@ esac
 		t.Fatal(err)
 	}
 }
+
+func TestGitSyncWithoutGraphicalSessionUsesTerminalWorkflow(t *testing.T) {
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Chdir(t.TempDir())
+	var output bytes.Buffer
+	executor := ProcessExecutor{Environment: "linux-native", Builtins: unusedBuiltins{}, Input: strings.NewReader(""), Output: &output, Error: &output}
+	err := executor.Run(Command{Name: "git-sync"}, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "no Git working tree was found") {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if !strings.Contains(output.String(), " git-sync INFO] No graphical session was found; using the terminal workflow.") {
+		t.Fatalf("output = %q", output.String())
+	}
+	if !strings.HasPrefix(output.String(), "\n[") || strings.Contains(output.String(), "\n\n") {
+		t.Fatalf("output has stray empty lines: %q", output.String())
+	}
+}
+
+func TestGitSyncRejectsArguments(t *testing.T) {
+	executor := ProcessExecutor{Environment: "linux-native", Builtins: unusedBuiltins{}}
+	err := executor.Run(Command{Name: "git-sync"}, nil, []string{"extra"})
+	if err == nil || err.Error() != "git-sync does not accept arguments" {
+		t.Fatalf("Run() error = %v", err)
+	}
+}
