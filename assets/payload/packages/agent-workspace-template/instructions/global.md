@@ -83,6 +83,21 @@ Follow applicable project instructions and matching skills. Never modify skill f
 - Print one line per epoch with the epoch index, the metrics (such as loss and validation score), and the epoch duration. Also show a per-batch progress bar with ETA.
 - Follow these rules unless the user requests otherwise.
 
+## Long-running commands gate
+
+- Applies to commands expected to run longer than 1 minute, such as training, benchmarks, long tests, and builds.
+- Never poll a running job with short waits, sleep loops, repeated status calls, or repeated log reads. Every poll resends the whole context.
+- Claude and Antigravity, interactive: run the job in the background, end the turn, and wait for the native completion notification.
+- Codex, up to 1 hour, or any `codex exec` run: wait with one empty `write_stdin` and `yield_time_ms=3600000`. It returns as soon as the job exits. Repeat it only if the job is still running.
+- Codex, longer than 1 hour, interactive on Linux: start the job with `codex queue` appended as below, then end the turn without waiting. The message starts a new turn when the job exits. Do not use `nohup` or a trailing `&`, because Codex kills that job.
+
+```bash
+python3 train.py > run.log 2>&1; codex queue --thread "$CODEX_THREAD_ID" --message "Job ended, exit $?. Log: $PWD/run.log"
+```
+
+- Any other agent or headless run: use one blocking call with the longest allowed timeout.
+- When the job ends, check the exit code first, then read only the last 50 log lines. Never report a result before the job has exited.
+
 ## Debugging gate
 
 - Use the Superpowers plugin and its applicable skills for debugging tasks unless the user explicitly requests otherwise.

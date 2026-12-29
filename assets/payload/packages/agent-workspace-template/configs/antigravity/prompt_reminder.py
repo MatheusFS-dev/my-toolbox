@@ -11,6 +11,7 @@ REMINDER = (
     "README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. "
     "spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. "
     "test scripts=tests/agents/<area>/ unless user path. "
+    "long jobs=no polling, follow long-running commands gate. "
     "if asked: ingest=ingest-context, handoff=baton-pass."
 )
 
