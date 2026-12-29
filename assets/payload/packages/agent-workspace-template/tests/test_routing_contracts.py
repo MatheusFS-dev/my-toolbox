@@ -201,6 +201,21 @@ class RoutingContractTest(unittest.TestCase):
             text = " ".join(read(f"skills/debriefer/references/cases/{case}.md").split())
             self.assertIn("name each specific gap and what it could change", text)
 
+    def test_debriefer_recommends_once_and_keeps_one_name_per_thing(self) -> None:
+        """Stop the closing recommendation and shifting terms from returning."""
+        skill = " ".join(read("skills/debriefer/SKILL.md").split())
+
+        self.assertIn("recommend one option once", skill)
+        self.assertIn(
+            "if the opening already did, end with new information or stop", skill
+        )
+        self.assertNotIn("give a clear recommendation when there is a choice", skill)
+        self.assertIn(
+            "pick one name per thing when it first appears, and use only that "
+            "name after",
+            skill,
+        )
+
     def test_ai_attribution_is_disabled(self) -> None:
         """Keep AI names out of commits and pull requests."""
         instructions = read("instructions/global.md")

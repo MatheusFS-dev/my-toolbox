@@ -58,8 +58,9 @@ These rules decide how the explanation teaches. They matter more than layout.
   it through the plain version.
 - One idea per sentence: short sentences, simple verbs such as "sees",
   "wins", and "loses", and "you" for the reader in chat.
-- Tie it back to the reader's goal: end with what it means for what they
-  are trying to do, and give a clear recommendation when there is a choice.
+- Tie it back to the reader's goal: say what it means for what they are
+  trying to do. When there is a choice, recommend one option once. If the
+  opening already did, end with new information or stop.
 
 ## Step 3: Write in this shape
 
@@ -77,6 +78,7 @@ These rules decide how the explanation teaches. They matter more than layout.
   headings the case file names.
 - Keep technical terms correct when you use them, but follow the plain-words
   rule from Step 2 first.
+- Pick one name per thing when it first appears, and use only that name after.
 - Sentences are direct and concrete. Use a number or a small example instead
   of an abstract description.
 - An analogy is optional. Use at most one, inside a paragraph, and only when it
