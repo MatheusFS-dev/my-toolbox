@@ -228,6 +228,7 @@ docs/superpowers/plans/
 
 # Others
 tmp/
+tests/runs/
 
 # Bundled agent workspace template
 assets/payload/packages/agent-workspace-template/**/.agent/state/*
