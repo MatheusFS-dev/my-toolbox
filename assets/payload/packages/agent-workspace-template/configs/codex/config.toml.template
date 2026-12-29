@@ -14,6 +14,9 @@ model_verbosity = "low"
 web_search = "cached"
 service_tier = "default"
 tool_output_token_limit = 6000
+# Let one empty write_stdin wait up to 1 hour (default 5 minutes) instead of polling.
+# Part of the long-running commands gate: docs/packages/long-running-commands.md
+background_terminal_max_timeout = 3600000
 
 personality = "pragmatic"
 cli_auth_credentials_store = "file"
@@ -47,8 +50,8 @@ enabled = true
 
 [[hooks.UserPromptSubmit.hooks]]
 type = "command"
-command = 'echo "Apply global gates: code/debug=Superpowers (even small edits). plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. test scripts=tests/agents/<area>/ unless user path. if asked: ingest=ingest-context, handoff=baton-pass."'
-command_windows = 'Write-Output "Apply global gates: code/debug=Superpowers (even small edits). plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. test scripts=tests/agents/<area>/ unless user path. if asked: ingest=ingest-context, handoff=baton-pass."'
+command = 'echo "Apply global gates: code/debug=Superpowers (even small edits). plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. test scripts=tests/agents/<area>/ unless user path. long jobs=no polling, follow long-running commands gate. if asked: ingest=ingest-context, handoff=baton-pass."'
+command_windows = 'Write-Output "Apply global gates: code/debug=Superpowers (even small edits). plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. test scripts=tests/agents/<area>/ unless user path. long jobs=no polling, follow long-running commands gate. if asked: ingest=ingest-context, handoff=baton-pass."'
 timeout = 5
 
 [tui]
