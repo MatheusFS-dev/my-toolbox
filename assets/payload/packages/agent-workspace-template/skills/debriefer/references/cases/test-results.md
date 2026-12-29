@@ -7,6 +7,7 @@ Cover these in order. Each item is a short paragraph unless marked.
 2. Setup and considerations (list): the scenario or data, key parameters with
    values and units, assumptions and simplifications, repetitions or seeds,
    what was not tested or modeled, and where the results stop being valid.
+   Name each specific gap and what it could change, not a generic disclaimer.
 3. How the method or pipeline works, with a diagram when it has three or more
    steps.
 4. One small example run traced from input to output with real numbers.

@@ -10,30 +10,30 @@ to say.
 ```markdown
 ## 📋 Spec review: <topic>   (or "Plan review: <topic>")
 
-**In short:** <what gets built and why, in one or two sentences>
+In short: <what gets built and why, in one or two sentences>
 
-**What changed since the last version** (updates only)
+What changed since the last version (updates only):
 - <what is different now, and why>
 
-**What changes for you**
-- **Before:** <what happens today, with a concrete example>
-- **After:** <what happens once this is done, with the same example>
+What changes for you:
+- Before: <what happens today, with a concrete example>
+- After: <what happens once this is done, with the same example>
 
-**Step by step**
-1. **<part>:** <what is done, and the result>
+Step by step:
+1. <part>: <what is done, and the result>
 
-**Tools and files:** <tools, libraries, and services used, new dependencies,
+Tools and files: <tools, libraries, and services used, new dependencies,
 and the main files or areas touched>
 
-**Decisions to check**
-- **<decision>:** <what was chosen, why, and the main alternative>
+Decisions to check:
+- <decision>: <what was chosen, why, and the main alternative>
 
-**Risks and limits**
+Risks and limits:
 - <what could go wrong, what the user gives up, what is hard to undo>
 
-**Not included:** <what is deliberately left out>
+Not included: <what is deliberately left out>
 
-**Needs your answer:** <open questions, or "only your approval">
+Needs your answer: <open questions, or "only your approval">
 
 Full document: `<path>`
 ```

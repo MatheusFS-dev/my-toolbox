@@ -9,6 +9,8 @@ Cover these in order. Each item is a short paragraph unless marked.
    or a location.
 3. What the findings mean for the user in practice.
 4. What was not checked, and any assumption that could change the findings.
+   Name each specific gap and what it could change. If there is no real gap,
+   leave this item out instead of adding a generic disclaimer.
 
 Saved report headings: "Findings" and "Limits".
 

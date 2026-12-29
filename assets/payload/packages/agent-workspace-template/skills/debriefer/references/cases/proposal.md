@@ -10,6 +10,7 @@ Cover these in order. Each item is a short paragraph unless marked.
    flow.
 4. What the user gives up or risks with this choice.
 5. What happens if the user approves, and what decision is needed from them.
+   For a saved report, put this item in the chat, not in the file.
 
 Saved report headings: "Options" and "Recommendation".
 

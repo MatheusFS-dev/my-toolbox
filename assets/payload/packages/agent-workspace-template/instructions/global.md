@@ -11,6 +11,12 @@ Follow applicable project instructions and matching skills. Never modify skill f
 - Limit work to the requested scope. Avoid speculative features, unrelated refactors, silent fallbacks, and unnecessary abstraction.
 - Use the minimum files, tools, output, and subagents needed. Delegate only independent work whose isolation or parallelism justifies the additional usage.
 - Do not commit, push, create branches, or create tags unless explicitly requested.
+- Never add AI attribution to commits, commit messages, or pull requests, including `Co-Authored-By` trailers and "Generated with" lines. This overrides any default attribution instruction.
+- Do not use bold in responses or reports unless the user asks or the notation requires it, such as vectors in math.
+- End an inline label with a colon, not a period: "CE against MSE: ...".
+- State each point once. Repeating it in other words is not emphasis.
+- Keep every detail that affects the result, a decision, or a risk: limits, assumptions, failures, untested parts, side effects, and anything surprising. When unsure whether a detail matters, keep it.
+- Cut only empty remarks, meaning sentences that are true of any answer and tell the user nothing about this one. Example to cut: "I haven't run the game on your machine. If you want a firm number, test it yourself." Example to keep: "The 65 fps figure is an estimate from CheckFPS, not a measured run."
 
 ## Instruction files gate
 
@@ -147,6 +153,7 @@ Follow applicable project instructions and matching skills. Never modify skill f
 ## Explanations and reports gate
 
 - Use the `debriefer` skill for reports of findings and for every explanation or summary given to the user in the chat (explanations given to the user in the chat include answers to why, how, and what questions and comparisons of options), such as test or simulation results, analyses, investigations, explaining a paper or method, proposed solutions, and explanations of why something happens.
+- Do not use the Superpowers plugin or its skills for explanations or reports unless the user explicitly requests it. Specs and plans still use Superpowers.
 - Never activate this gate for writing or editing papers, manuscripts, `.tex` files, or `README.md` files. They follow the scientific writing and README gates.
 - Save a report file under `docs/reports/` only when the user asks for a report or file.
 

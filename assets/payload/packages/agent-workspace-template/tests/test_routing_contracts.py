@@ -36,7 +36,7 @@ tomllib = _load_toml_parser()
 PROMPT_REMINDER = (
     "Apply global gates: code/debug=Superpowers (even small edits). "
     "plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. "
-    "README=readme-smith. any explanation/summary/report=debriefer. "
+    "README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. "
     "spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. "
     "test scripts=tests/agents/<area>/ unless user path. "
     "if asked: ingest=ingest-context, handoff=baton-pass."
@@ -145,7 +145,74 @@ class RoutingContractTest(unittest.TestCase):
             "not included",
             "needs your answer",
         ):
-            self.assertIn(f"**{section}", case)
+            self.assertIn(f"\n{section}", case)
+
+    def test_global_response_style_limits_bold_repetition_and_empty_remarks(self) -> None:
+        """Limit bold and filler while protecting details that matter."""
+        instructions = read("instructions/global.md")
+
+        self.assertIn("do not use bold in responses or reports unless", instructions)
+        self.assertIn("inline label with a colon, not a period", instructions)
+        self.assertIn("state each point once", instructions)
+        self.assertIn(
+            "keep every detail that affects the result, a decision, or a risk",
+            instructions,
+        )
+        self.assertIn("when unsure whether a detail matters, keep it", instructions)
+        self.assertIn("cut only empty remarks", instructions)
+
+    def test_reports_gate_excludes_superpowers_but_keeps_specs_and_plans(self) -> None:
+        """Keep Superpowers out of reports without changing specs and plans."""
+        instructions = read("instructions/global.md")
+
+        self.assertIn(
+            "do not use the superpowers plugin or its skills for explanations or "
+            "reports",
+            instructions,
+        )
+        self.assertIn("specs and plans still use superpowers", instructions)
+
+    def test_debriefer_files_do_not_model_bold(self) -> None:
+        """Keep bold out of every file the agent reads as a style model."""
+        files = sorted((ROOT / "skills" / "debriefer").rglob("*.md"))
+
+        self.assertGreater(len(files), 1)
+        for path in files:
+            self.assertNotIn("**", path.read_text(encoding="utf-8"), str(path))
+
+    def test_debriefer_saved_reports_are_neutral_and_free_of_front_matter(self) -> None:
+        """Keep saved reports impersonal, without filler sections or questions."""
+        skill = " ".join(read("skills/debriefer/SKILL.md").split())
+
+        self.assertIn("neutral third person", skill)
+        self.assertIn("sets what gets explained, not who is addressed", skill)
+        self.assertIn(
+            "no audience line, status line, glossary, or separate summary section",
+            skill,
+        )
+        self.assertIn("ask in the chat, never in the file", skill)
+
+    def test_debriefer_keeps_specific_gaps_and_drops_generic_disclaimers(self) -> None:
+        """Require each reported gap to be specific instead of removing gaps."""
+        skill = " ".join(read("skills/debriefer/SKILL.md").split())
+
+        self.assertIn("never drop a limit, failure, or assumption", skill)
+        for case in ("analysis", "test-results"):
+            text = " ".join(read(f"skills/debriefer/references/cases/{case}.md").split())
+            self.assertIn("name each specific gap and what it could change", text)
+
+    def test_ai_attribution_is_disabled(self) -> None:
+        """Keep AI names out of commits and pull requests."""
+        instructions = read("instructions/global.md")
+        settings = json.loads(
+            (ROOT / "configs" / "claude" / "settings.json").read_text(encoding="utf-8")
+        )
+
+        self.assertIn("never add ai attribution to commits", instructions)
+        self.assertIn("`co-authored-by`", instructions)
+        self.assertEqual(
+            settings["attribution"], {"commit": "", "pr": "", "sessionUrl": False}
+        )
 
     def test_explainer_video_keeps_only_the_named_mp4_by_default(self) -> None:
         """Delete video sources by default and honor a request to keep them."""
