@@ -36,7 +36,8 @@ tomllib = _load_toml_parser()
 PROMPT_REMINDER = (
     "Apply global gates: code/debug=Superpowers (even small edits). "
     "plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. "
-    "README=readme-smith. any explanation/summary/report=debriefer. docs=docs/. "
+    "README=readme-smith. any explanation/summary/report=debriefer. "
+    "spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. "
     "test scripts=tests/agents/<area>/ unless user path. "
     "if asked: ingest=ingest-context, handoff=baton-pass."
 )
@@ -94,6 +95,7 @@ class RoutingContractTest(unittest.TestCase):
             "proposal",
             "explanation",
             "general",
+            "spec-plan-review",
         )
 
         self.assertIn("name: debriefer", skill)
@@ -119,6 +121,43 @@ class RoutingContractTest(unittest.TestCase):
         self.assertNotIn("not a beginner lesson", skill)
         self.assertIn("you can't tell", example)
         self.assertIn("every explanation or summary", read("instructions/global.md"))
+
+    def test_spec_and_plan_updates_trigger_a_chat_review_summary(self) -> None:
+        """Summarize every new or changed spec or plan without editing it."""
+        instructions = read("instructions/global.md")
+        skill = read("skills/debriefer/SKILL.md")
+        case = read("skills/debriefer/references/cases/spec-plan-review.md")
+
+        self.assertIn("### spec and plan review subgate", instructions)
+        self.assertIn("`references/cases/spec-plan-review.md`", instructions)
+        self.assertIn("before asking the user to approve", instructions)
+        self.assertIn("only task checkboxes or progress marks changed", instructions)
+        self.assertIn("never edit the spec or plan", instructions)
+        self.assertIn("use its template instead of steps 3 to 5", skill)
+        for section in (
+            "in short",
+            "what changed since the last version",
+            "what changes for you",
+            "step by step",
+            "tools and files",
+            "decisions to check",
+            "risks and limits",
+            "not included",
+            "needs your answer",
+        ):
+            self.assertIn(f"**{section}", case)
+
+    def test_explainer_video_keeps_only_the_named_mp4_by_default(self) -> None:
+        """Delete video sources by default and honor a request to keep them."""
+        instructions = read("instructions/global.md")
+        skill = read("skills/teach-me-im-an-idiot/SKILL.md")
+        video = read("skills/teach-me-im-an-idiot/references/video.md")
+
+        for text in (instructions, skill, video):
+            self.assertIn("<topic-slug>.mp4", text)
+            self.assertIn("asks to keep", text)
+        self.assertIn("video-build", video)
+        self.assertNotIn("deliver the whole project folder", video)
 
     def test_global_gate_routes_explicit_context_handoffs_to_the_skill(self) -> None:
         """Route only explicit session preservation and restoration requests."""
@@ -240,6 +279,55 @@ class PromptReminderContractTest(unittest.TestCase):
         ]
         self.assertEqual(len(commands), 1)
         self.assertIn(PROMPT_REMINDER, commands[0])
+
+    def run_spec_plan_hook(self, file_path: str, content: str = "") -> str:
+        """Run the Claude spec and plan hook for one edited file.
+
+        Args:
+            file_path: Path reported by the Write or Edit tool.
+            content: File content reported by the tool.
+
+        Returns:
+            str: Text the hook printed on standard output.
+        """
+        settings = json.loads(
+            (ROOT / "configs" / "claude" / "settings.json").read_text(encoding="utf-8")
+        )
+        (entry,) = settings["hooks"]["PostToolUse"]
+        self.assertEqual(entry["matcher"], "Write|Edit")
+        (handler,) = entry["hooks"]
+        payload = {"tool_input": {"file_path": file_path, "content": content}}
+        result = subprocess.run(
+            ["sh", "-c", handler["command"]],
+            input=json.dumps(payload, separators=(",", ":")),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    @unittest.skipIf(sys.platform == "win32", "requires a POSIX shell")
+    def test_claude_hook_requests_a_review_for_specs_and_plans(self) -> None:
+        """Add context when a Superpowers spec or plan is written."""
+        for path in (
+            "/repo/docs/superpowers/specs/2026-01-01-login-design.md",
+            "docs/superpowers/plans/2026-01-01-login.md",
+            "C:\\repo\\docs\\superpowers\\plans\\2026-01-01-login.md",
+        ):
+            output = json.loads(self.run_spec_plan_hook(path))["hookSpecificOutput"]
+
+            self.assertEqual(output["hookEventName"], "PostToolUse", path)
+            self.assertIn("spec-plan-review", output["additionalContext"], path)
+
+    @unittest.skipIf(sys.platform == "win32", "requires a POSIX shell")
+    def test_claude_hook_ignores_other_files(self) -> None:
+        """Stay silent for other files, even when they mention a plan path."""
+        mention = '"file_path":"docs/superpowers/plans/a.md"'
+
+        self.assertEqual(self.run_spec_plan_hook("/repo/src/app.py", mention), "")
+        self.assertEqual(self.run_spec_plan_hook("/repo/docs/plans.md"), "")
 
     def test_claude_settings_disable_background_worktree_isolation(self) -> None:
         """Let background sessions edit the main checkout in every repository."""

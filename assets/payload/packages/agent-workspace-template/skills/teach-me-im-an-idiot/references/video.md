@@ -12,7 +12,7 @@ X=$S/scripts/explainer.py
 
 First time on a machine: `bash $S/scripts/setup.sh` (installs system libraries where it can, creates the venv, checks tools). Every time: `$PY $X check`. Fix anything MISSING before writing scenes; a missing LaTeX tool otherwise shows up only after minutes of rendering. `check` also says whether the online TTS host is reachable.
 
-Work in a fresh project folder: `$PY $X init explainer-<topic> --title "…"` writes `script.json`, `storyboard.md`, `scenes.py` templates and a `manim.cfg` whose `tex_dir` points at `~/.cache/explainer/Tex`, so LaTeX renders are shared across projects (a second render of the same formulas is 2–3× faster). All commands below run from that folder.
+Work in a fresh build folder inside the output folder, `docs/explanations/<topic-slug>/video-build`. Everything made for the video stays in it, so step 7 can remove it in one go. `$PY $X init docs/explanations/<topic-slug>/video-build --title "…"` writes `script.json`, `storyboard.md`, `scenes.py` templates and a `manim.cfg` whose `tex_dir` points at `~/.cache/explainer/Tex`, so LaTeX renders are shared across projects (a second render of the same formulas is 2–3× faster). All commands below run from that folder.
 
 ## 1. Narration (`script.json`)
 
@@ -180,9 +180,22 @@ Optional, only when the user asks for a GIF or a README preview (do not make one
 $PY $X gif final.mp4 --start 92 --length 8 --width 800   # preview.gif of the most visual 8 s
 ```
 
-Deliver the whole project folder — `final.mp4`, `final.srt`, `script.json`, `storyboard.md`, `scenes.py`, `audio/` — not only the mp4: the user can then change a sentence or a color and re-render. Send `final.mp4` with a file-sending or Artifact tool if the session has one; in a remote session (cloud, SSH) that is the only way the user gets it, otherwise give the absolute path. Add the scene list with start times (`final_parts/timeline.json`) and one line on what the review found and fixed. If `--burn-subtitles` is wanted (hard captions), it re-encodes once.
+Then finish the output folder. Do this only after the last review pass and the final assemble, because it removes the sources:
+
+1. Note the scene list with start times from `final_parts/timeline.json` for the hand-over message.
+2. Go back to the folder you started from. Move the video up and name it after the output folder: `mv docs/explanations/ppo-clipping/video-build/final.mp4 docs/explanations/ppo-clipping/ppo-clipping.mp4`, that is, `<topic-slug>/<topic-slug>.mp4`. Move a GIF the user asked for the same way, as `<topic-slug>.gif`.
+3. Check that the moved mp4 exists and plays: `ffprobe -v error -show_entries format=duration docs/explanations/ppo-clipping/ppo-clipping.mp4` prints its duration. If it does not, stop and keep the build folder.
+4. Choose by what the user asked:
+   - **Default:** delete the build folder by its literal path, `rm -r docs/explanations/ppo-clipping/video-build`. The mp4 is the only video file left. The subtitles stay in it as a track.
+   - **The user asks to keep the files** (all, or some such as the script or subtitles): keep what they ask for in `video-build/` and delete only the rest of that folder.
+
+Files in the output folder that are not part of the video (notes, diagrams, pages) stay as they are.
+
+Send `<topic-slug>.mp4` with a file-sending or Artifact tool if the session has one; in a remote session (cloud, SSH) that is the only way the user gets it, otherwise give the absolute path. Add the scene list with start times, one line on what the review found and fixed, and one line saying whether the build files were deleted or kept. If `--burn-subtitles` is wanted (hard captions), it re-encodes once.
 
 ## 8. Later edits
+
+These edits need the build folder. While you are still working on the video, or when the user kept the files, use it as it is. When it was deleted, tell the user that the sources are gone and that the change means rebuilding the video from step 1, then build it in a new `video-build` folder and finish with step 7 again.
 
 - **Change a sentence**: edit `script.json` → `tts` (only that scene is re-synthesized; read its diff line) → fix `cue(i)` indices if the sentence count changed → `stale` → re-render those scenes → `assemble` → `review --scenes`.
 - **Remove or reorder scenes**: edit `script.json`; `tts` drops audio for removed ids; `assemble` concatenates in script order.

@@ -150,9 +150,17 @@ Follow applicable project instructions and matching skills. Never modify skill f
 - Never activate this gate for writing or editing papers, manuscripts, `.tex` files, or `README.md` files. They follow the scientific writing and README gates.
 - Save a report file under `docs/reports/` only when the user asks for a report or file.
 
+### Spec and plan review subgate
+
+- Activate automatically every time a Superpowers spec or plan is created or updated, without waiting for the user to ask. This covers files under `docs/superpowers/specs/` and `docs/superpowers/plans/`, and specs or plans saved elsewhere.
+- Use the `debriefer` skill with `references/cases/spec-plan-review.md` and post the filled template in the chat.
+- Post it once per turn, after the last edit to the document and before asking the user to approve it or choose how to execute it.
+- Skip it when only task checkboxes or progress marks changed.
+- Never edit the spec or plan because of this subgate. The summary goes only in the chat.
+
 ### Explain-to-an-idiot subgate
 
 - Never load `teach-me-im-an-idiot` automatically. Use it only when the user explicitly invokes it, for example with `/teach-me-im-an-idiot`.
 - When the user invokes it, use it instead of `debriefer` for that request. Do not load or apply `debriefer` alongside it.
 - Save every output of that request in `docs/explanations/<topic-slug>/`, with `docs/` at the git root, or in the working directory when there is no git repository. Use a lowercase kebab-case slug of three to six words.
-- Inside that folder, save whatever the skill generates.
+- Inside that folder, save whatever the skill generates, except for a video. For a video, keep only the finished `<topic-slug>.mp4`, named after the folder, and delete the other files generated to make it. When the user asks to keep the video files, keep the ones they ask for.

@@ -8,7 +8,8 @@ import sys
 REMINDER = (
     "Apply global gates: code/debug=Superpowers (even small edits). "
     "plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. "
-    "README=readme-smith. any explanation/summary/report=debriefer. docs=docs/. "
+    "README=readme-smith. any explanation/summary/report=debriefer. "
+    "spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. "
     "test scripts=tests/agents/<area>/ unless user path. "
     "if asked: ingest=ingest-context, handoff=baton-pass."
 )

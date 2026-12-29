@@ -1,6 +1,6 @@
 ---
 name: debriefer
-description: Use for every explanation or summary given to the user in the chat, and for every report of findings. This includes answers to why, how, what-is, and should-I questions, comparisons of options, summaries of results, benchmark, simulation, or test results, analyses, issue investigations, papers or methods the user does not understand, and proposed solutions. Not for writing papers, manuscripts, LaTeX, or README files.
+description: Use for every explanation or summary given to the user in the chat, and for every report of findings. This includes answers to why, how, what-is, and should-I questions, comparisons of options, summaries of results, benchmark, simulation, or test results, analyses, issue investigations, papers or methods the user does not understand, proposed solutions, and any spec or implementation plan that was just created or updated. Not for writing papers, manuscripts, LaTeX, or README files.
 ---
 
 # Explainer
@@ -25,10 +25,15 @@ Read only the one case file that matches the request. Do not load the others.
 | Understand a paper, method, equation, or research concept | `references/cases/paper-method.md` |
 | Analyze and propose a solution | `references/cases/proposal.md` |
 | Explain why or how something happens | `references/cases/explanation.md` |
+| Review a spec or plan, or one was just created or updated | `references/cases/spec-plan-review.md` |
 | Anything that fits none of the above | `references/cases/general.md` |
 
 If two cases fit, pick the one that matches the final deliverable. For
 example, "investigate and propose a fix" uses `proposal.md`.
+
+When the case is `spec-plan-review.md`, use its template instead of Steps 3 to 5.
+The template sets the headings, lists, diagram, and length. Steps 2 and 6 still
+apply.
 
 ## Step 2: Explain it the didactic way
 
