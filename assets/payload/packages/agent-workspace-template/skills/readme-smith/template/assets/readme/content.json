@@ -1,0 +1,40 @@
+{
+  "hero": {
+    "title": ["PROJECT TITLE"],
+    "welcome": "Welcome!",
+    "tagline": "One line that says what the project does."
+  },
+  "flow": [
+    {"icon": "files", "title": "Input", "lines": ["What goes in,", "such as raw files"]},
+    {"icon": "gears", "title": "Process", "lines": ["What the project", "does with it"]},
+    {"icon": "chart", "title": "Output", "lines": ["What comes out,", "such as a report"]}
+  ],
+  "steps": {
+    "install": [
+      {"verb": "Clone", "rest": "the repository", "command": "git clone your-repo.git"},
+      {"verb": "Create", "rest": "a virtual environment", "command": "python3 -m venv .venv"},
+      {"verb": "Install", "rest": "the requirements", "command": "pip install -r requirements.txt"},
+      {"verb": "Run", "rest": "the application", "command": "python main.py", "output": "✓ ready"}
+    ],
+    "run": [
+      {"verb": "Activate", "rest": "the environment", "command": "source .venv/bin/activate"},
+      {"verb": "Prepare", "rest": "the data", "command": "python prepare.py", "output": "✓ data ready"},
+      {"verb": "Train", "rest": "the model", "command": "python train.py", "output": "bar"},
+      {"verb": "Evaluate", "rest": "the result", "command": "python evaluate.py", "output": "✓ report saved"}
+    ]
+  },
+  "contributing": {
+    "branch": "main",
+    "steps": ["Fork", "Branch", "Commit", "Push", "Pull request", "Merged"]
+  },
+  "license": {
+    "name": "General Public License",
+    "allows": ["Use", "Modify", "Share"],
+    "condition": "Shared changes keep the same license."
+  },
+  "people": [
+    {"login": "MatheusFS-dev", "name": "Matheus Ferreira", "avatar": "https://avatars.githubusercontent.com/u/99222557"},
+    {"login": "contributor-a", "name": "Contributor Name"},
+    {"login": "contributor-b", "name": "Contributor Name"}
+  ]
+}

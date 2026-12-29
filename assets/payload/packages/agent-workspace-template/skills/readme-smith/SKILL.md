@@ -56,25 +56,30 @@ permission to rewrite the entire root README.
 Root README creation and explicit rewrite or refresh must include all of the
 following, adapted to verified project data:
 
-1. A capsule-render header whose text and colors suit the actual project. Wrap it in
-   a `<picture>` element with `prefers-color-scheme` sources, as in the template, so
-   the header text stays readable in both light and dark GitHub themes: light text
-   (`fontColor`) for dark, dark text for light, and the dark-theme URL as the `<img>`
-   fallback. Keep the same `color`, `text` and `fontSize` in all three URLs.
-2. A `<div align="center">` containing a fenced text block with an ASCII banner
-   for the actual project name. Here, generate a simple ASCII banner for the project, but ALWAYS TELL THE USER IN THE END THIS EXACT SENTENCE:
-
-   **ABOUT THE ASCII BANNER:** you can generate one at [Text to ASCII Art Generator (TAAG)](https://patorjk.com/software/taag/)
-3. A centered typing welcome that names or meaningfully describes the project.
-4. A centered badge row with valid license, stars, forks, and visitor badges.
-5. A concise project description.
-6. A table of contents containing only headings that appear in the document,
+1. The animated hero image, with an ASCII title of the actual project name, a
+   short welcome, and a one-line tagline.
+2. For a public repository, a centered badge row with valid license, stars,
+   forks, and visitor badges. Check the visibility with
+   `gh repo view --json visibility`. When it is private or internal, leave the
+   badge row out unless the user asks for it.
+3. A concise project description.
+4. A table of contents containing only headings that appear in the document,
    with working GitHub Markdown anchors.
-7. A project-adapted Contributing section with an `[!IMPORTANT]` admonition and
-   the fork, branch, commit, push, and pull-request workflow.
-8. A License section naming the detected license and linking to the repository's
-   license file.
-9. A collaborators table built from verified GitHub contributor and user data.
+5. A project-adapted Contributing section with the contribution image, an
+   `[!IMPORTANT]` admonition, and the fork, branch, commit, push, and
+   pull-request workflow.
+6. A License section with the license image, naming the detected license and
+   linking to the repository's license file.
+7. Collaborator cards built from verified GitHub contributor and user data.
+
+Also add these images when the project has something for them to explain:
+
+- **Steps:** one image for installation, and one for each multi-step usage
+  workflow, such as run instructions.
+- **Flow:** two to four cards that show how the project works.
+
+Add a References section or a logo only when the user asks for it. When a
+rewritten README already has either one, keep it.
 
 For a repository identified as `OWNER/REPO`, use badge targets shaped like
 these, substituting verified values and URL-encoding path and query components
@@ -104,12 +109,12 @@ of inventing examples.
 Use the license's verified name, such as `Apache License 2.0`, and link the
 actual license file. Never assume the template's GPL example applies.
 
-### Build the collaborators table
+### Collect the collaborators
 
 Use the GitHub repository contributors API to obtain contributors, then use the
-GitHub user API for each login represented in the table. Build each entry from
-verified `login`, `name`, `html_url`, `avatar_url`, `type`, and stable identity
-data.
+GitHub user API for each login. Build each entry from verified `login`, `name`,
+`html_url`, `avatar_url`, `type`, and stable identity data. Link each card to
+the `html_url` of the person, as in the template.
 
 - Keep one entry per stable GitHub user identity; otherwise deduplicate logins
   case-insensitively.
@@ -124,11 +129,39 @@ data.
 Do not duplicate contributors, substitute repository members for contributors,
 or fabricate names, profile links, or avatar URLs.
 
-## Nested READMEs
+## Build the animated images
+
+`scripts/build_assets.py` draws every image as a transparent, self-contained
+SVG that is readable on dark and light GitHub themes. Do not write or edit the
+SVG files by hand.
+
+1. Write `assets/readme/content.json` in the target project, using
+   [the template content file](template/assets/readme/content.json) as the
+   format. Include only the sections this README uses. The script header
+   documents every field.
+2. From the project root, run `python3 <skill folder>/scripts/build_assets.py`.
+   When it rejects content, shorten or fix that content and run it again.
+3. Reference the images with `<img>` tags as in the template, each with `alt`
+   text that says what the image shows.
+4. Keep `content.json` in the project, so the images can be rebuilt. Rebuild
+   after changing it, or when a collaborator changes their photo.
+
+Each image is a summary of something the reader needs to understand:
+
+- A steps image or the flow image explains a procedure or how the project
+  works. Its content differs from the table of contents.
+- Every command shown in an image also appears in a Markdown code block or
+  numbered list directly below it. Shorten a long command in the image and
+  write the complete one in Markdown.
+- An `output` line shows only what the command really does. Omit it when
+  unverified.
+- License permissions and the condition come from
+  `gh api licenses/<license key>`, not from memory or from the GPL example.
+- The contribution branch is the verified default branch.
 
 Nested READMEs document their directory, component, example, or workflow. Omit
-root-only decoration: the capsule header, project-name ASCII banner, typing
-welcome, repository badge row, and project-wide collaborators table.
+root-only decoration: the hero image, repository badge row, contribution and
+license images, and project-wide collaborator cards.
 
 Select sections and template techniques according to the nested content. Use
 GitHub admonitions when they convey a meaningful note, prerequisite, warning,
@@ -156,9 +189,12 @@ Review the finished README against the evidence and the applicable contract:
 - Every factual claim, command, version, path, link, and person is verified.
 - No sample content, invented data, or unresolved placeholder remains.
 - A root README has every mandatory root element, adapted rather than copied.
+- The badge row matches the repository visibility.
 - Its table of contents matches the headings actually present.
 - Its license name and link match the detected license.
 - Its collaborators are unique, verified, and non-bot.
+- Every referenced image exists, and every command inside an image also appears
+  in the Markdown below it.
 - A nested README contains no root-only decoration.
 - A narrow edit did not silently become a full migration.
 

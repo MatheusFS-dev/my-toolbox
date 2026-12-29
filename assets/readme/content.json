@@ -1,0 +1,42 @@
+{
+  "hero": {
+    "title": ["MY TOOLBOX"],
+    "welcome": "Welcome!",
+    "tagline": "Portable terminal tools for Linux and Windows"
+  },
+  "flow": [
+    {"icon": "list", "title": "Choose", "lines": ["Pick your tools", "in one catalog"]},
+    {"icon": "terminal", "title": "Configure", "lines": ["Set up the execution", "before it starts"]},
+    {"icon": "gears", "title": "Run", "lines": ["In catalog order,", "stops at a failure"]}
+  ],
+  "steps": {
+    "install": [
+      {"verb": "Install", "rest": "the toolbox", "command": "curl -fsSL https://cutt.ly/tblinux | sh"},
+      {"verb": "Check", "rest": "the version", "command": "tb version"},
+      {"verb": "Open", "rest": "the catalog", "command": "tb list"}
+    ],
+    "usage": [
+      {"verb": "Choose", "rest": "and run tools", "command": "tb list"},
+      {"verb": "Browse", "rest": "the macros", "command": "tb macros"},
+      {"verb": "Search", "rest": "the guides", "command": "tb search"},
+      {"verb": "Update", "rest": "the toolbox", "command": "tb update"}
+    ],
+    "monitor": [
+      {"verb": "Install", "rest": "Monitor", "command": "tb install-monitor"},
+      {"verb": "Set up", "rest": "email and defaults", "command": "monitor config"},
+      {"verb": "Supervise", "rest": "your scripts", "command": "monitor first.py second.py", "output": "bar"}
+    ]
+  },
+  "contributing": {
+    "branch": "main",
+    "steps": ["Fork", "Branch", "Commit", "Push", "Pull request", "Merged"]
+  },
+  "license": {
+    "name": "Apache License 2.0",
+    "allows": ["Use", "Modify", "Distribute", "Patent use"],
+    "condition": "Keep the copyright notice and state your changes."
+  },
+  "people": [
+    {"login": "MatheusFS-dev", "name": "Matheus Ferreira Silva", "avatar": "https://avatars.githubusercontent.com/u/99222557?v=4"}
+  ]
+}

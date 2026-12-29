@@ -1,25 +1,5 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontSize=40&fontColor=f8f8f2">
-  <source media="(prefers-color-scheme: light)" srcset="https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontSize=40&fontColor=0b2540">
-  <img alt="header" src="https://capsule-render.vercel.app/api?height=190&type=blur&color=4ea7f7&section=header&text=Project%20Title&fontSize=40&fontColor=f8f8f2">
-</picture>
-
-<pre align="center"> 
- ________  ________  ________  ___  ___          ________  ________  _________   
-|\   __  \|\   ____\|\   ____\|\  \|\  \        |\   __  \|\   __  \|\___   ___\ 
-\ \  \|\  \ \  \___|\ \  \___|\ \  \ \  \       \ \  \|\  \ \  \|\  \|___ \  \_| 
- \ \   __  \ \_____  \ \  \    \ \  \ \  \       \ \   __  \ \   _  _\   \ \  \  
-  \ \  \ \  \|____|\  \ \  \____\ \  \ \  \       \ \  \ \  \ \  \\  \|   \ \  \ 
-   \ \__\ \__\____\_\  \ \_______\ \__\ \__\       \ \__\ \__\ \__\\ _\    \ \__\
-    \|__|\|__|\_________\|_______|\|__|\|__|        \|__|\|__|\|__|\|__|    \|__|
-             \|_________|                                                        
-                                                                                 
-                                                                                                                                         
-</pre>
-
-
 <p align="center">
-<a href="https://github.com/DenverCoder1/readme-typing-svg"><img src="https://readme-typing-svg.herokuapp.com?font=Time+New+Roman&color=%234ea7f7&size=25&center=true&vCenter=true&width=600&height=30&lines=👋+Welcome!"></a>
+  <img src="assets/readme/hero.svg" alt="Project Title: one line that says what the project does" width="100%">
 </p>
 
 <p align="center">
@@ -40,6 +20,7 @@ Add a concise description of your project.
   - [🗂️ Text Boxes](#️-text-boxes)
   - [🔽 Expandable text](#-expandable-text)
   - [📋 List](#-list)
+  - [🃏 Animated cards](#-animated-cards)
   - [🖱️ Hover text](#️-hover-text)
   - [📊 Table](#-table)
   - [📈 Flow Chart](#-flow-chart)
@@ -48,12 +29,12 @@ Add a concise description of your project.
   - [📌 Prerequisites](#-prerequisites)
   - [🪜 Steps](#-steps)
 - [🚀 Usage](#-usage)
+  - [🏃 Run Instructions](#-run-instructions)
   - [▶️ Example Command](#️-example-command)
   - [📤 Expected Output](#-expected-output)
 - [🤝 Contributing](#-contributing)
 - [📜 License](#-license)
 - [🤝 Collaborators](#-collaborators)
-- [📖 References](#-references)
 
 
 ## 📓 Markdown Features Examples
@@ -96,6 +77,14 @@ This is the hidden content that shows when you expand the dropdown.
 - ✅ Feature 1
 - ✅ Feature 2
 - ✅ Feature 3
+
+### 🃏 Animated cards
+
+Use them to show how the project works, not to repeat the table of contents.
+
+<p align="center">
+  <img src="assets/readme/flow.svg" alt="How it works: the input goes into the process and becomes the output" width="100%">
+</p>
 
 ### 🖱️ Hover text
 
@@ -178,6 +167,10 @@ To set up the development environment, follow these steps:
 
 ### 🪜 Steps
 
+<p align="center">
+  <img src="assets/readme/install.svg" alt="Clone the repository, create a virtual environment, install the requirements, run the application" width="100%">
+</p>
+
 1. **Clone the repository:**
 
    ```bash
@@ -189,7 +182,7 @@ To set up the development environment, follow these steps:
 
    ```bash
    python3 -m venv .venv
-   source .venv/bin/activate  # On Windows use `.venv\Scriptsctivate`
+   source .venv/bin/activate  # On Windows use `.venv\Scripts\activate`
    ```
 
 3. **Install the requirements:**
@@ -205,6 +198,36 @@ To set up the development environment, follow these steps:
    ```
 
 ## 🚀 Usage
+
+### 🏃 Run Instructions
+
+<p align="center">
+  <img src="assets/readme/run.svg" alt="Activate the environment, prepare the data, train the model, evaluate the result" width="100%">
+</p>
+
+1. **Activate the environment:**
+
+   ```bash
+   source .venv/bin/activate
+   ```
+
+2. **Prepare the data:**
+
+   ```bash
+   python prepare.py
+   ```
+
+3. **Train the model:**
+
+   ```bash
+   python train.py
+   ```
+
+4. **Evaluate the result:**
+
+   ```bash
+   python evaluate.py
+   ```
 
 ### ▶️ Example Command
 
@@ -223,6 +246,10 @@ Options:
 
 ## 🤝 Contributing
 
+<p align="center">
+  <img src="assets/readme/contributing.svg" alt="Fork, branch, commit, push, open a pull request, merged" width="100%">
+</p>
+
 > [!IMPORTANT]
 > First read the [CONTRIBUTING.md](CONTRIBUTING.md) file.
 
@@ -238,6 +265,10 @@ Contributions are what make the open-source community amazing. To contribute:
 
 ## 📜 License
 
+<p align="center">
+  <img src="assets/readme/license.svg" alt="General Public License: use, modify and share. Shared changes keep the same license." width="100%">
+</p>
+
 This project is licensed under the **[General Public License](LICENSE)**.
 
 
@@ -248,35 +279,8 @@ This project is licensed under the **[General Public License](LICENSE)**.
 
 We thank the following people who contributed to this project:
 
-<table>
-  <tr>
-    <td align="center">
-      <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira">
-        <img src="https://avatars.githubusercontent.com/u/99222557" width="100px;" alt="Matheus Ferreira's photo on GitHub"/><br>
-        <sub>
-          <b>Matheus Ferreira</b>
-        </sub>
-      </a>
-    </td>
-    <td align="center">
-      <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira">
-        <img src="https://avatars.githubusercontent.com/u/99222557" width="100px;" alt="Matheus Ferreira's photo on GitHub"/><br>
-        <sub>
-          <b>Matheus Ferreira</b>
-        </sub>
-      </a>
-    </td>
-    <td align="center">
-      <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira">
-        <img src="https://avatars.githubusercontent.com/u/99222557" width="100px;" alt="Matheus Ferreira's photo on GitHub"/><br>
-        <sub>
-          <b>Matheus Ferreira</b>
-        </sub>
-      </a>
-    </td>
-  </tr>
-</table>
-## 📖 References
-
-- [Markdown Cheatsheet](https://www.markdownguide.org/cheat-sheet/)
-- [Example File Link](assets/minecraft/lang/$_langs.bat)
+<p align="center">
+  <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira"><img src="assets/readme/people/MatheusFS-dev.svg" alt="Matheus Ferreira on GitHub" width="32%"></a>
+  <a href="https://github.com/<github-user>" title="Contributor Name"><img src="assets/readme/people/contributor-a.svg" alt="Contributor Name on GitHub" width="32%"></a>
+  <a href="https://github.com/<github-user>" title="Contributor Name"><img src="assets/readme/people/contributor-b.svg" alt="Contributor Name on GitHub" width="32%"></a>
+</p>

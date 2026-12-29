@@ -1,16 +1,5 @@
-![my-toolbox header](https://capsule-render.vercel.app/api?height=190&type=blur&color=7f5af0&section=header&text=my%20toolbox&fontColor=fffffe&fontSize=42)
-
-<pre align="center">
-███╗   ███╗██╗   ██╗    ████████╗ ██████╗  ██████╗ ██╗     ██████╗  ██████╗ ██╗  ██╗
-████╗ ████║╚██╗ ██╔╝    ╚══██╔══╝██╔═══██╗██╔═══██╗██║     ██╔══██╗██╔═══██╗╚██╗██╔╝
-██╔████╔██║ ╚████╔╝        ██║   ██║   ██║██║   ██║██║     ██████╔╝██║   ██║ ╚███╔╝
-██║╚██╔╝██║  ╚██╔╝         ██║   ██║   ██║██║   ██║██║     ██╔══██╗██║   ██║ ██╔██╗
-██║ ╚═╝ ██║   ██║          ██║   ╚██████╔╝╚██████╔╝███████╗██████╔╝╚██████╔╝██╔╝ ██╗
-╚═╝     ╚═╝   ╚═╝          ╚═╝    ╚═════╝  ╚═════╝ ╚══════╝╚═════╝  ╚═════╝ ╚═╝  ╚═╝
-</pre>
-
 <p align="center">
-  <a href="https://github.com/DenverCoder1/readme-typing-svg"><img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&color=%237F5AF0&size=22&center=true&vCenter=true&width=760&height=32&lines=Portable+terminal+tools+for+Linux+and+Windows" alt="Portable terminal tools for Linux and Windows" /></a>
+  <img src="assets/readme/hero.svg" alt="my-toolbox: portable terminal tools for Linux and Windows" width="100%">
 </p>
 
 <p align="center">
@@ -40,6 +29,10 @@
 
 ## Overview
 
+<p align="center">
+  <img src="assets/readme/flow.svg" alt="How a run works: choose tools in one catalog, configure the execution, then the tools run in catalog order and stop at a failure" width="100%">
+</p>
+
 | Capability | Details |
 | --- | --- |
 | Supported systems | Linux x64, Linux ARM64, and Windows x64 |
@@ -56,6 +49,10 @@ The toolbox gathers all required answers before it runs selected tools, executes
 
 ### Linux
 
+<p align="center">
+  <img src="assets/readme/install.svg" alt="Install the toolbox, check the version, open the catalog" width="100%">
+</p>
+
 ```sh
 curl -fsSL https://matheusfs-dev.github.io/my-toolbox/install.sh | sh
 ```
@@ -64,6 +61,13 @@ or, via cutt.ly:
 
 ```sh
 curl -fsSL https://cutt.ly/tblinux | sh
+```
+
+Then check the version and open the catalog:
+
+```sh
+tb version
+tb list
 ```
 
 Bash, Zsh, and Python are not universal installation requirements. Bash and Zsh are independent, optional completion integrations: completion assets are always installed, while profile changes are made only for detected shell executables. Released `tb` binaries are statically compiled, so Go is not required to install, run, or update my-toolbox.
@@ -157,6 +161,10 @@ cp -a "$package_home/." "$HOME/"
 The portable ZIP is assembled from the same bundled agent-workspace template as the installers, so each release updates both together.
 
 ## Usage
+
+<p align="center">
+  <img src="assets/readme/usage.svg" alt="Choose and run tools, browse the macros, search the guides, update the toolbox" width="100%">
+</p>
 
 ```text
 tb list
@@ -388,6 +396,10 @@ Copied Bash and PowerShell tools receive direct arguments unchanged. Project Uti
 
 ## Monitor
 
+<p align="center">
+  <img src="assets/readme/monitor.svg" alt="Install Monitor, set up email and defaults, supervise your scripts" width="100%">
+</p>
+
 Install Monitor from `tb list` or directly:
 
 ```sh
@@ -496,6 +508,10 @@ The build produces Linux x64, Linux ARM64, and Windows x64 archives, correspondi
 
 ## Contributing
 
+<p align="center">
+  <img src="assets/readme/contributing.svg" alt="Fork, branch, commit, push, open a pull request, merged" width="100%">
+</p>
+
 > [!IMPORTANT]
 > Read and follow the [Code of Conduct](CODE_OF_CONDUCT.md), then run the development checks relevant to your platform before opening a pull request. CI validates Go tests and builds, Python tests and syntax, installer behavior, shell syntax, and ShellCheck where applicable.
 
@@ -509,22 +525,19 @@ Contributions are welcome:
 
 ## License
 
+<p align="center">
+  <img src="assets/readme/license.svg" alt="Apache License 2.0: use, modify, distribute, and patent use. Keep the copyright notice and state your changes." width="100%">
+</p>
+
 This project is licensed under the [Apache License 2.0](LICENSE).
 
 ## Collaborators
 
 Thanks to the people who have contributed to my-toolbox:
 
-<table>
-  <tr>
-    <td align="center">
-      <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira Silva">
-        <img src="https://avatars.githubusercontent.com/u/99222557?v=4" width="100px" alt="Matheus Ferreira Silva's GitHub avatar" /><br />
-        <sub><b>Matheus Ferreira Silva</b></sub>
-      </a>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira Silva"><img src="assets/readme/people/MatheusFS-dev.svg" alt="Matheus Ferreira Silva on GitHub" width="32%"></a>
+</p>
 
 ## References
 
