@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
@@ -67,7 +67,7 @@ func OpenBrowser(environment string) func(address string) error {
 	}
 }
 
-// RunGitSyncGUI serves the git-sync page until it is closed.
+// RunOverleafSyncGUI serves the overleaf-sync page until it is closed.
 //
 // Args:
 //   - ctx: Cancellation context. Ctrl+C also stops the server.
@@ -79,13 +79,10 @@ func OpenBrowser(environment string) func(address string) error {
 //
 // Returns:
 //   - error: No repository, listener, or server failure.
-func RunGitSyncGUI(ctx context.Context, runner InputGitRunner, directory, environment string, output io.Writer, open func(address string) error) error {
+func RunOverleafSyncGUI(ctx context.Context, runner InputGitRunner, directory, environment string, output io.Writer, open func(address string) error) error {
 	_ = environment
-	messages := terminaloutput.New(output, "git-sync", time.Now, terminaloutput.DetectColor(output))
+	messages := terminaloutput.New(output, "overleaf-sync", time.Now, terminaloutput.DetectColor(output))
 	if err := messages.Info("Checking the repository and configured remotes..."); err != nil {
-		return err
-	}
-	if _, err := InspectRepository(ctx, runner, directory); err != nil {
 		return err
 	}
 	key, err := NewSessionKey()
@@ -98,7 +95,7 @@ func RunGitSyncGUI(ctx context.Context, runner InputGitRunner, directory, enviro
 	}
 	defer listener.Close()
 	address := fmt.Sprintf("http://%s/%s/", listener.Addr().String(), key)
-	if err := messages.Info("Opening git-sync in your browser: " + address); err != nil {
+	if err := messages.Info("Opening overleaf-sync in your browser: " + address); err != nil {
 		return err
 	}
 	if openErr := open(address); openErr != nil {

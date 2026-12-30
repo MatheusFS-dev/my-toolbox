@@ -200,7 +200,7 @@ func TestRepositoryCatalogPreservesExecutionMetadata(t *testing.T) {
 		}, "|"))
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(signatures, "\n"))))
-	const want = "c9250ad7b7beb7d8c358d6a651e906ffaeec168825b41c8ef5bd679922b944c8"
+	const want = "b0b6d0aef620d1f9a4109c507015a7d6e61744bcb28fde843269c824ce71bf92"
 	if digest != want {
 		t.Fatalf("execution metadata digest = %s, want %s", digest, want)
 	}
@@ -307,7 +307,7 @@ func TestRepositoryCatalogUsesApprovedCategoriesAndDescriptions(t *testing.T) {
 		"bootstrap-python-from-venv":      "Generate requirements, `pyproject.toml`, and `.python-version` from imports found in Python files and optional notebooks. Preserves unrelated TOML, stops on ambiguous input, and can run `uv lock`.",
 		"create-project-template":         "Merge the packaged project template into an existing directory without deleting destination-only files. Checks every conflict before asking to overwrite and does not create backups.",
 		"reset-git-history":               "Replace the current branch history with one commit and force-push it to origin after explicit confirmation. Deletes other local refs and reflogs.",
-		"git-sync":                        "Open a local browser page to sync a repository with Overleaf or between any two remote branches. Preserves destination history and never force-pushes.",
+		"overleaf-sync":                        "Import an Overleaf project into a local folder and sync it, or sync any two remote branches, from a local browser page. Never force-pushes.",
 	}
 	if len(catalog.Commands) != len(wantDescriptions) {
 		t.Fatalf("catalog command count = %d, want %d", len(catalog.Commands), len(wantDescriptions))
@@ -361,7 +361,7 @@ func TestRepositoryCatalogContainsExpectedToolsInOrder(t *testing.T) {
 		"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode", "setup-agents-project", "local-llm", "install-uv", "install-gh",
 		"setup-alacritty", "setup-kitty", "install-vscode-nautilus", "setup-windows", "set-terminal-hotkey", "setup-wsl", "set-vscode-wsl-cwd",
 		"set-default-cwd", "install-monitor", "install-stress-gpu", "isolate-gpu", "change-grub-order", "setup-venv", "toggle-nopasswd-sudo", "set-english-us-locale", "toggle-polkit-prompts", "mount-drive", "ssh-tools",
-		"create-env-alias", "add-alias", "bootstrap-python-from-venv", "reset-git-history", "git-sync", "create-project-template", "uninstall-monitor", "uninstall-stress-gpu",
+		"create-env-alias", "add-alias", "bootstrap-python-from-venv", "reset-git-history", "overleaf-sync", "create-project-template", "uninstall-monitor", "uninstall-stress-gpu",
 	}
 	if len(catalog.Commands) != len(want) {
 		t.Fatalf("got %d commands, want %d", len(catalog.Commands), len(want))

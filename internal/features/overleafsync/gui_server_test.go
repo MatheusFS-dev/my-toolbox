@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"bytes"
@@ -51,7 +51,7 @@ func TestNewSessionKeyIsRandomHex(t *testing.T) {
 }
 
 func TestGUIServerRejectsWrongKeyAndHost(t *testing.T) {
-	handler, _ := newTestHandler(t, newGitSyncRepository(t))
+	handler, _ := newTestHandler(t, newOverleafSyncRepository(t))
 	if recorder := doRequest(handler, http.MethodGet, "/wrong/", testHost, nil, ""); recorder.Code != http.StatusNotFound {
 		t.Fatalf("wrong key = %d", recorder.Code)
 	}
@@ -69,7 +69,7 @@ func TestGUIServerRejectsWrongKeyAndHost(t *testing.T) {
 }
 
 func TestGUIServerRejectsCrossSitePosts(t *testing.T) {
-	handler, _ := newTestHandler(t, newGitSyncRepository(t))
+	handler, _ := newTestHandler(t, newOverleafSyncRepository(t))
 	path := "/" + testKey + "/api/heartbeat"
 	cases := []map[string]string{
 		{"Content-Type": "application/json"},
@@ -107,7 +107,7 @@ func TestGUIServerNeverEchoesToken(t *testing.T) {
 	runGit(t, work, "remote", "set-url", "overleaf", "https://git.overleaf.com/zzz999")
 	runGit(t, work, "config", "url."+filepath.Join(filepath.Dir(work), "missing.git")+".insteadOf", "https://git.overleaf.com/zzz999")
 	handler, _ := newTestHandler(t, work)
-	recorder := postJSON(handler, "api/signin", `{"remote":"overleaf","username":"git","token":"s3cret","remember":"session"}`)
+	recorder := postJSON(handler, "api/signin", `{"remote":"overleaf","username":"git","token":"s3cret"}`)
 	if recorder.Code == http.StatusOK {
 		t.Fatalf("signin against a missing remote succeeded: %s", recorder.Body.String())
 	}
@@ -167,7 +167,7 @@ func startServer(t *testing.T, server *GUIServer, ctx context.Context) (string, 
 }
 
 func TestGUIServerStopsAfterMissedHeartbeat(t *testing.T) {
-	_, server := newTestHandler(t, newGitSyncRepository(t))
+	_, server := newTestHandler(t, newOverleafSyncRepository(t))
 	server.HeartbeatTimeout = 100 * time.Millisecond
 	address, done := startServer(t, server, context.Background())
 	response, err := http.Get("http://" + address + "/" + testKey + "/")
@@ -186,7 +186,7 @@ func TestGUIServerStopsAfterMissedHeartbeat(t *testing.T) {
 }
 
 func TestGUIServerWaitsForFirstPageLoad(t *testing.T) {
-	_, server := newTestHandler(t, newGitSyncRepository(t))
+	_, server := newTestHandler(t, newOverleafSyncRepository(t))
 	server.HeartbeatTimeout = 50 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	_, done := startServer(t, server, ctx)
@@ -204,7 +204,7 @@ func TestGUIServerWaitsForFirstPageLoad(t *testing.T) {
 }
 
 func TestGUIServerStopsOnClose(t *testing.T) {
-	_, server := newTestHandler(t, newGitSyncRepository(t))
+	_, server := newTestHandler(t, newOverleafSyncRepository(t))
 	address, done := startServer(t, server, context.Background())
 	request, _ := http.NewRequest(http.MethodPost, "http://"+address+"/"+testKey+"/api/close", bytes.NewReader([]byte("{}")))
 	request.Header.Set("Origin", "http://"+address)
@@ -229,7 +229,7 @@ func writeFileForDirty(work string) error {
 }
 
 func TestGUIServerStaysAliveWhileStreamIsOpen(t *testing.T) {
-	_, server := newTestHandler(t, newGitSyncRepository(t))
+	_, server := newTestHandler(t, newOverleafSyncRepository(t))
 	server.HeartbeatTimeout = 100 * time.Millisecond
 	address, done := startServer(t, server, context.Background())
 	page, err := http.Get("http://" + address + "/" + testKey + "/")

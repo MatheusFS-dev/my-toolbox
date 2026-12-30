@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"bufio"
@@ -103,8 +103,8 @@ type GitBranch struct {
 	Default bool
 }
 
-// GitSyncSelection contains the chosen synchronization endpoints.
-type GitSyncSelection struct {
+// OverleafSyncSelection contains the chosen synchronization endpoints.
+type OverleafSyncSelection struct {
 	SourceRemote      GitRemote
 	SourceBranch      GitBranch
 	DestinationRemote GitRemote
@@ -113,24 +113,24 @@ type GitSyncSelection struct {
 	Environment       []string
 }
 
-// GitSyncChanges counts tracked snapshot changes.
-type GitSyncChanges struct {
+// OverleafSyncChanges counts tracked snapshot changes.
+type OverleafSyncChanges struct {
 	Added    int
 	Modified int
 	Deleted  int
 }
 
-// GitSyncPlan is a validated immutable synchronization operation.
-type GitSyncPlan struct {
+// OverleafSyncPlan is a validated immutable synchronization operation.
+type OverleafSyncPlan struct {
 	Repository GitRepository
-	Selection  GitSyncSelection
-	Changes    GitSyncChanges
+	Selection  OverleafSyncSelection
+	Changes    OverleafSyncChanges
 }
 
-// GitSyncResult reports the created commit or a no-op.
-type GitSyncResult struct {
+// OverleafSyncResult reports the created commit or a no-op.
+type OverleafSyncResult struct {
 	Commit    string
-	Changes   GitSyncChanges
+	Changes   OverleafSyncChanges
 	NoChanges bool
 }
 
@@ -276,8 +276,8 @@ func ListSnapshotChanges(ctx context.Context, runner GitRunner, root, destinatio
 }
 
 // CountChanges totals file changes by kind.
-func CountChanges(changes []GitFileChange) GitSyncChanges {
-	counts := GitSyncChanges{}
+func CountChanges(changes []GitFileChange) OverleafSyncChanges {
+	counts := OverleafSyncChanges{}
 	for _, change := range changes {
 		switch change.Status {
 		case "A":
@@ -379,7 +379,7 @@ func fetchRemoteBranches(ctx context.Context, runner GitRunner, repository GitRe
 	return branches, nil
 }
 
-// PlanGitSync compares the selected remote snapshots.
+// PlanOverleafSync compares the selected remote snapshots.
 //
 // Args:
 //   - ctx: Cancellation context.
@@ -388,23 +388,23 @@ func fetchRemoteBranches(ctx context.Context, runner GitRunner, repository GitRe
 //   - selection: Source, destination, and commit message.
 //
 // Returns:
-//   - GitSyncPlan: Validated plan and change counts.
+//   - OverleafSyncPlan: Validated plan and change counts.
 //   - error: Invalid selection or comparison failure.
-func PlanGitSync(ctx context.Context, runner GitRunner, repository GitRepository, selection GitSyncSelection) (GitSyncPlan, error) {
+func PlanOverleafSync(ctx context.Context, runner GitRunner, repository GitRepository, selection OverleafSyncSelection) (OverleafSyncPlan, error) {
 	if selection.SourceRemote.Name == selection.DestinationRemote.Name && selection.SourceBranch.Name == selection.DestinationBranch.Name {
-		return GitSyncPlan{}, fmt.Errorf("source and destination must differ")
+		return OverleafSyncPlan{}, fmt.Errorf("source and destination must differ")
 	}
 	if strings.TrimSpace(selection.CommitMessage) == "" {
-		return GitSyncPlan{}, fmt.Errorf("commit message cannot be empty")
+		return OverleafSyncPlan{}, fmt.Errorf("commit message cannot be empty")
 	}
 	files, err := ListSnapshotChanges(ctx, runner, repository.Root, selection.DestinationBranch.Commit, selection.SourceBranch.Commit)
 	if err != nil {
-		return GitSyncPlan{}, err
+		return OverleafSyncPlan{}, err
 	}
-	return GitSyncPlan{Repository: repository, Selection: selection, Changes: CountChanges(files)}, nil
+	return OverleafSyncPlan{Repository: repository, Selection: selection, Changes: CountChanges(files)}, nil
 }
 
-// ExecuteGitSync creates and pushes the synchronization commit.
+// ExecuteOverleafSync creates and pushes the synchronization commit.
 //
 // Args:
 //   - ctx: Cancellation context.
@@ -412,15 +412,15 @@ func PlanGitSync(ctx context.Context, runner GitRunner, repository GitRepository
 //   - plan: Validated synchronization plan.
 //
 // Returns:
-//   - GitSyncResult: Created commit and changes, or a no-op result.
+//   - OverleafSyncResult: Created commit and changes, or a no-op result.
 //   - error: Worktree, commit, push, or cleanup failure.
-func ExecuteGitSync(ctx context.Context, runner GitRunner, plan GitSyncPlan) (result GitSyncResult, returnErr error) {
-	if plan.Changes == (GitSyncChanges{}) {
-		return GitSyncResult{Changes: plan.Changes, NoChanges: true}, nil
+func ExecuteOverleafSync(ctx context.Context, runner GitRunner, plan OverleafSyncPlan) (result OverleafSyncResult, returnErr error) {
+	if plan.Changes == (OverleafSyncChanges{}) {
+		return OverleafSyncResult{Changes: plan.Changes, NoChanges: true}, nil
 	}
-	temporary, err := os.MkdirTemp("", "tb-git-sync-*")
+	temporary, err := os.MkdirTemp("", "tb-overleaf-sync-*")
 	if err != nil {
-		return GitSyncResult{}, fmt.Errorf("create temporary worktree directory: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("create temporary worktree directory: %w", err)
 	}
 	_ = os.Remove(temporary)
 	added := false
@@ -442,30 +442,30 @@ func ExecuteGitSync(ctx context.Context, runner GitRunner, plan GitSyncPlan) (re
 		}
 	}()
 	if _, err := runner.Run(ctx, plan.Repository.Root, nil, "worktree", "add", "--detach", temporary, plan.Selection.DestinationBranch.Commit); err != nil {
-		return GitSyncResult{}, fmt.Errorf("create temporary worktree: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("create temporary worktree: %w", err)
 	}
 	added = true
 	if _, err := runner.Run(ctx, temporary, nil, "rm", "-r", "--ignore-unmatch", "."); err != nil {
-		return GitSyncResult{}, fmt.Errorf("clear destination snapshot: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("clear destination snapshot: %w", err)
 	}
 	if _, err := runner.Run(ctx, temporary, nil, "restore", "--source="+plan.Selection.SourceBranch.Commit, "--staged", "--worktree", "--", ":/"); err != nil {
-		return GitSyncResult{}, fmt.Errorf("restore source snapshot: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("restore source snapshot: %w", err)
 	}
 	if _, err := runner.Run(ctx, temporary, nil, "commit", "-m", plan.Selection.CommitMessage); err != nil {
-		return GitSyncResult{}, fmt.Errorf("create synchronization commit: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("create synchronization commit: %w", err)
 	}
 	commitOutput, err := runner.Run(ctx, temporary, nil, "rev-parse", "HEAD")
 	if err != nil {
-		return GitSyncResult{}, fmt.Errorf("resolve synchronization commit: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("resolve synchronization commit: %w", err)
 	}
 	pushArguments := []string{"push", plan.Selection.DestinationRemote.Name, "HEAD:refs/heads/" + plan.Selection.DestinationBranch.Name}
 	if _, err := runner.Run(ctx, temporary, plan.Selection.Environment, pushArguments...); err != nil {
-		return GitSyncResult{}, fmt.Errorf("push destination failed; no force push was attempted: %w", err)
+		return OverleafSyncResult{}, fmt.Errorf("push destination failed; no force push was attempted: %w", err)
 	}
-	return GitSyncResult{Commit: strings.TrimSpace(commitOutput), Changes: plan.Changes}, nil
+	return OverleafSyncResult{Commit: strings.TrimSpace(commitOutput), Changes: plan.Changes}, nil
 }
 
-// RunGitSync runs the interactive synchronization workflow.
+// RunOverleafSync runs the interactive synchronization workflow.
 //
 // Args:
 //   - ctx: Cancellation context.
@@ -478,14 +478,14 @@ func ExecuteGitSync(ctx context.Context, runner GitRunner, plan GitSyncPlan) (re
 //
 // Returns:
 //   - error: Discovery, input, authentication, or synchronization failure.
-func RunGitSync(ctx context.Context, runner GitRunner, directory, platform string, input io.Reader, output, errorOutput io.Writer) error {
+func RunOverleafSync(ctx context.Context, runner GitRunner, directory, platform string, input io.Reader, output, errorOutput io.Writer) error {
 	_ = platform
 	_ = errorOutput
-	messages := terminaloutput.New(output, "git-sync", time.Now, terminaloutput.DetectColor(output))
-	return runGitSyncWizard(ctx, runner, directory, input, messages)
+	messages := terminaloutput.New(output, "overleaf-sync", time.Now, terminaloutput.DetectColor(output))
+	return runOverleafSyncWizard(ctx, runner, directory, input, messages)
 }
 
-// RunGitSyncFallback runs the terminal workflow after explaining why the browser page was skipped.
+// RunOverleafSyncFallback runs the terminal workflow after explaining why the browser page was skipped.
 //
 // Args:
 //   - ctx: Cancellation context.
@@ -496,23 +496,44 @@ func RunGitSync(ctx context.Context, runner GitRunner, directory, platform strin
 //
 // Returns:
 //   - error: Discovery, input, authentication, or synchronization failure.
-func RunGitSyncFallback(ctx context.Context, runner GitRunner, directory string, input io.Reader, output io.Writer) error {
-	messages := terminaloutput.New(output, "git-sync", time.Now, terminaloutput.DetectColor(output))
+func RunOverleafSyncFallback(ctx context.Context, runner GitRunner, directory string, input io.Reader, output io.Writer) error {
+	messages := terminaloutput.New(output, "overleaf-sync", time.Now, terminaloutput.DetectColor(output))
 	if err := messages.Info("No graphical session was found; using the terminal workflow."); err != nil {
 		return err
 	}
-	return runGitSyncWizard(ctx, runner, directory, input, messages)
+	return runOverleafSyncWizard(ctx, runner, directory, input, messages)
 }
 
-func runGitSyncWizard(ctx context.Context, runner GitRunner, directory string, input io.Reader, messages *terminaloutput.ToolOutput) error {
+func runOverleafSyncWizard(ctx context.Context, runner GitRunner, directory string, input io.Reader, messages *terminaloutput.ToolOutput) error {
+	reader := bufio.NewReader(input)
+	if err := messages.Menu("Select an action", []string{"1. Synchronize", "2. Import a project from Overleaf", "3. Remove saved tokens"}); err != nil {
+		return err
+	}
+	action, err := readChoice(reader, messages, 3)
+	if err != nil {
+		return err
+	}
+	store := terminalTokens(runner)
+	switch action {
+	case 2:
+		return runImportWizard(ctx, runner, store, directory, reader, input, messages)
+	case 3:
+		return runForgetWizard(ctx, store, directory, reader, messages)
+	}
 	if err := messages.Info("Checking the repository and configured remotes..."); err != nil {
 		return err
+	}
+	status, err := InspectRepository(ctx, runner, directory)
+	if err != nil {
+		return err
+	}
+	if pair := PairRemotes(status.Remotes); pair.HasOverleaf && !pair.HasRepository {
+		return runLocalWizard(ctx, runner, store, status, pair.Overleaf, reader, input, messages)
 	}
 	repository, err := DiscoverGitRepository(ctx, runner, directory)
 	if err != nil {
 		return err
 	}
-	reader := bufio.NewReader(input)
 	if err := messages.Info(fmt.Sprintf("Repository: %s", repository.Root)); err != nil {
 		return err
 	}
@@ -520,14 +541,10 @@ func runGitSyncWizard(ctx context.Context, runner GitRunner, directory string, i
 	if err != nil {
 		return err
 	}
-	sourceEnvironment, err := chooseCredentialMode(ctx, runner, repository, source, reader, messages)
-	if err != nil {
-		return err
-	}
 	if err := messages.Info(fmt.Sprintf("Fetching branches from %s...", source.Name)); err != nil {
 		return err
 	}
-	sourceBranches, err := fetchRemoteBranches(ctx, runner, repository, source, sourceEnvironment)
+	sourceBranches, _, err := fetchWithToken(ctx, runner, store, repository, source, reader, input, messages)
 	if err != nil {
 		return err
 	}
@@ -545,14 +562,10 @@ func runGitSyncWizard(ctx context.Context, runner GitRunner, directory string, i
 	if err != nil {
 		return err
 	}
-	environment, err := chooseCredentialMode(ctx, runner, repository, destination, reader, messages)
-	if err != nil {
-		return err
-	}
 	if err := messages.Info(fmt.Sprintf("Fetching branches from %s...", destination.Name)); err != nil {
 		return err
 	}
-	destinationBranches, err := fetchRemoteBranches(ctx, runner, repository, destination, environment)
+	destinationBranches, environment, err := fetchWithToken(ctx, runner, store, repository, destination, reader, input, messages)
 	if err != nil {
 		return err
 	}
@@ -572,15 +585,15 @@ func runGitSyncWizard(ctx context.Context, runner GitRunner, directory string, i
 	if message == "" {
 		message = defaultMessage
 	}
-	selection := GitSyncSelection{SourceRemote: source, SourceBranch: sourceBranch, DestinationRemote: destination, DestinationBranch: destinationBranch, CommitMessage: message, Environment: environment}
+	selection := OverleafSyncSelection{SourceRemote: source, SourceBranch: sourceBranch, DestinationRemote: destination, DestinationBranch: destinationBranch, CommitMessage: message, Environment: environment}
 	if err := messages.Info("Checking the selected branch snapshots..."); err != nil {
 		return err
 	}
-	plan, err := PlanGitSync(ctx, runner, repository, selection)
+	plan, err := PlanOverleafSync(ctx, runner, repository, selection)
 	if err != nil {
 		return err
 	}
-	if plan.Changes == (GitSyncChanges{}) {
+	if plan.Changes == (OverleafSyncChanges{}) {
 		return messages.Warn("Skipping synchronization because the tracked snapshots are identical.")
 	}
 	overview := fmt.Sprintf("Source: %s/%s (%s)\nDestination: %s/%s (%s)\nChanges: %d added, %d modified, %d deleted\nThe destination history will be preserved. No force push will be used.", source.Name, sourceBranch.Name, source.FetchURL, destination.Name, destinationBranch.Name, destination.PushURL, plan.Changes.Added, plan.Changes.Modified, plan.Changes.Deleted)
@@ -600,54 +613,11 @@ func runGitSyncWizard(ctx context.Context, runner GitRunner, directory string, i
 	if err := messages.Info("Synchronizing tracked files and pushing the destination branch..."); err != nil {
 		return err
 	}
-	result, err := ExecuteGitSync(ctx, runner, plan)
+	result, err := ExecuteOverleafSync(ctx, runner, plan)
 	if err != nil {
 		return err
 	}
 	return messages.Success(fmt.Sprintf("Synchronized tracked files in commit %s.", result.Commit))
-}
-
-func chooseCredentialMode(ctx context.Context, runner GitRunner, repository GitRepository, remote GitRemote, reader *bufio.Reader, output *terminaloutput.ToolOutput) ([]string, error) {
-	parsed, err := url.Parse(remote.PushURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return nil, nil
-	}
-	if err := output.Menu("How should Git remember credentials?", []string{"1. Secure credential manager", "2. Plaintext Git storage", "3. Do not save"}); err != nil {
-		return nil, err
-	}
-	choice, err := readChoice(reader, output, 3)
-	if err != nil {
-		return nil, err
-	}
-	scope := "credential." + remote.PushURL + ".helper"
-	switch choice {
-	case 1:
-		helper, helperErr := runner.Run(ctx, repository.Root, nil, "config", "--get", "credential.helper")
-		if helperErr != nil || !secureCredentialHelper(helper) {
-			return nil, fmt.Errorf("no secure Git credential manager is configured; configure Git Credential Manager or libsecret, then rerun")
-		}
-		return nil, nil
-	case 2:
-		if err := output.Warn("Git will store credentials unencrypted in the user credentials file."); err != nil {
-			return nil, err
-		}
-		if err := output.Prompt("Continue with plaintext credential storage? [y/N] (default: n):"); err != nil {
-			return nil, err
-		}
-		confirmation, readErr := reader.ReadString('\n')
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return nil, readErr
-		}
-		if !isYesConfirmation(confirmation) {
-			return nil, fmt.Errorf("plaintext credential storage was not confirmed")
-		}
-		if _, configErr := runner.Run(ctx, repository.Root, nil, "config", "--global", scope, "store"); configErr != nil {
-			return nil, fmt.Errorf("configure plaintext credential storage: %w", configErr)
-		}
-		return nil, nil
-	default:
-		return []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="}, nil
-	}
 }
 
 func isYesConfirmation(value string) bool {

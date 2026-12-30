@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ const testOverleafURL = "https://git.overleaf.com/abc123"
 // and an Overleaf-looking remote backed by a local bare repository.
 func newOverleafSessionRepository(t *testing.T) (work string, overleafBare string, originBare string) {
 	t.Helper()
-	work = newGitSyncRepository(t)
+	work = newOverleafSyncRepository(t)
 	root := filepath.Dir(work)
 	originBare = filepath.Join(root, "origin.git")
 	overleafBare = filepath.Join(root, "overleaf.git")
@@ -36,7 +36,7 @@ func newOverleafSessionRepository(t *testing.T) (work string, overleafBare strin
 func newTestSession(t *testing.T, work string) (*Session, *bytes.Buffer) {
 	t.Helper()
 	var buffer bytes.Buffer
-	messages := terminaloutput.New(&buffer, "git-sync", fixedOutputClock, terminaloutput.ColorModeNever)
+	messages := terminaloutput.New(&buffer, "overleaf-sync", fixedOutputClock, terminaloutput.ColorModeNever)
 	return NewSession(ExecGitRunner{}, work, messages), &buffer
 }
 
@@ -102,7 +102,7 @@ func TestSessionStateReportsInSync(t *testing.T) {
 }
 
 func TestSessionStateShowsSetupWithoutOverleaf(t *testing.T) {
-	work := newGitSyncRepository(t)
+	work := newOverleafSyncRepository(t)
 	session, _ := newTestSession(t, work)
 	state, err := session.State(context.Background())
 	if err != nil {
@@ -127,7 +127,7 @@ func TestSessionStateReportsMissingRepositoryRemote(t *testing.T) {
 }
 
 func TestSessionConnectAddsRemoteAndConvertsProjectPage(t *testing.T) {
-	work := newGitSyncRepository(t)
+	work := newOverleafSyncRepository(t)
 	root := filepath.Dir(work)
 	bare := filepath.Join(root, "ol.git")
 	runGit(t, root, "init", "--bare", "--initial-branch=master", bare)
@@ -290,7 +290,7 @@ func TestSessionSignInRejectsEmptyToken(t *testing.T) {
 	work, _, _ := newOverleafSessionRepository(t)
 	session, _ := newTestSession(t, work)
 	var input *InputError
-	if _, err := session.SignIn(context.Background(), "overleaf", SessionCredential{}, RememberSession); !errors.As(err, &input) {
+	if _, err := session.SignIn(context.Background(), "overleaf", SessionCredential{}); !errors.As(err, &input) {
 		t.Fatalf("err = %v", err)
 	}
 }

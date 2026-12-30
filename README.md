@@ -364,16 +364,20 @@ The command catalog is defined in `assets/payload/commands.json`. The descriptio
 - `reset-git-history` (Linux or WSL): Replace the current branch history with one commit and force-push it to origin after explicit confirmation. Deletes other local refs and reflogs.
   Requires: Bash; Git; grep.
 
-- `git-sync`: Open a local browser page to sync a repository with Overleaf or between any two remote branches. Preserves destination history and never force-pushes.
+- `overleaf-sync`: Import an Overleaf project into a local folder and sync it, or sync any two remote branches, from a local browser page. Never force-pushes.
   Requires: Git.
 
-  Run `tb git-sync` from a Git repository or any subdirectory. The tool opens a dark-mode page in your default browser, served only on `127.0.0.1` behind a random address key, and reads the repository and its remotes as soon as the page loads. The page shows the repository remote beside the Overleaf remote, counts the files that differ, and suggests the direction that brings the older side up to date. Choose **Send to Overleaf** or **Bring from Overleaf**, review the changed files, and click **Sync**. Click **Done** or press Ctrl+C to stop the server.
+  Run `tb overleaf-sync`. The tool opens a dark-mode page in your default browser, served only on `127.0.0.1` behind a random address key. Click **Done** or press Ctrl+C to stop the server.
 
-  If the repository has no Overleaf remote, the page shows how to find the link: open the project on Overleaf, open **Menu** (top left), choose **Git**, and copy the `https://git.overleaf.com/<project-id>` link. Paste it into the page and click **Connect**. A project page address (`https://www.overleaf.com/project/<id>`) is converted to the Git link. Overleaf asks for a Git authentication token, which you create under **Account Settings**. The page offers three ways to keep it: the secure Git credential manager, Git's unencrypted `store` helper after an explicit choice, or this session only. Git access to Overleaf may require a paid Overleaf plan.
+  **Import a project.** Outside a repository the page asks for the Overleaf Git link (**Menu**, then **Git**, in the project), a folder (required, and it must be new or empty), and a Git authentication token from **Account Settings**. The project is cloned with a remote named `overleaf`, and LaTeX build files are excluded in `.git/info/exclude`.
 
-  The sync creates a normal commit on top of the fetched destination branch and pushes it as a fast-forward update. It requires a clean working tree, refuses to push if either branch changed after the preview, and never rewrites destination history, stashes local work, or uses `--force` or `--force-with-lease`. Tokens are passed to Git through the process environment. They are never shown, logged, stored in the browser, or placed in command arguments. The **Advanced** section accepts any source and destination remote and branch.
+  **Folder and Overleaf.** When Overleaf is the only remote, the page lists what changed in the folder and on Overleaf. **Bring from Overleaf** and **Send to Overleaf** commit pending files first and merge both sides. If both sides changed the same passage, nothing is sent: resolve the listed files and sync again.
 
-  When no graphical session exists, such as native Linux without `DISPLAY` or `WAYLAND_DISPLAY`, `tb git-sync` runs the previous terminal workflow instead.
+  **Repository and Overleaf.** With a second remote such as GitHub, the page suggests a direction and creates one commit on top of the destination branch, replacing its files with the source files. It requires a clean working tree and refuses to push if either branch changed after the preview. The **Advanced** section accepts any remote and branch.
+
+  **Tokens** are saved without asking: in the secure Git credential manager when one works, otherwise in a file only your user can read. **Saved tokens** replaces or removes them. Tokens are never shown, logged, or placed in command arguments. Git access to Overleaf may require a paid Overleaf plan.
+
+  No mode ever force-pushes. Without a graphical session, such as native Linux without `DISPLAY` or `WAYLAND_DISPLAY`, the same actions run in the terminal.
 
 - `create-env-alias` (Linux or WSL): Create a Bash or Zsh alias that activates a chosen `.venv`. Previews changes, confirms replacements separately, and can back up conflicts.
   Requires: Python 3.9+.

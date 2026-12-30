@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"strings"
@@ -22,7 +22,7 @@ func TestGUIPageUsesRelativeAPIPaths(t *testing.T) {
 	if strings.Contains(page, "/api/") {
 		t.Fatal("page must not use absolute /api/ paths")
 	}
-	for _, route := range []string{"api/connect", "api/signin", "api/preview", "api/sync", "api/heartbeat", "api/alive", "api/close"} {
+	for _, route := range []string{"api/connect", "api/signin", "api/preview", "api/sync", "api/heartbeat", "api/alive", "api/close", "api/import", "api/local", "api/forget"} {
 		if !strings.Contains(page, `"`+route+`"`) {
 			t.Fatalf("page does not call %s", route)
 		}
@@ -41,12 +41,12 @@ func TestGUIPageIsDarkOnly(t *testing.T) {
 	}
 }
 
-func TestGUIPageNeverSendsTheTokenAnywhereButSignIn(t *testing.T) {
+func TestGUIPageSendsTheTokenOnlyOnSignInAndImport(t *testing.T) {
 	page := string(guiPage)
-	if strings.Count(page, "token:") != 1 {
-		t.Fatalf("token must be read in exactly one request body, found %d", strings.Count(page, "token:"))
+	if strings.Count(page, "token: token") != 2 {
+		t.Fatalf("token must be sent by sign-in and import only, found %d", strings.Count(page, "token: token"))
 	}
-	if !strings.Contains(page, `tokenInput.value = ""`) {
-		t.Fatal("the token field must be cleared after each sign-in attempt")
+	if strings.Count(page, `tokenInput.value = ""`) != 2 {
+		t.Fatal("the token field must be cleared after each sign-in and import attempt")
 	}
 }

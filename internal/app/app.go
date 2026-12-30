@@ -291,7 +291,7 @@ func (app App) executeBatch(commands []Command, directArguments []string, output
 
 	executed := []string{}
 	skipped := []string{}
-	selfReportedLifecycle := len(configured) == 1 && (configured[0].command.Name == "git-sync" || configured[0].command.Name == "ssh-tools")
+	selfReportedLifecycle := len(configured) == 1 && (configured[0].command.Name == "overleaf-sync" || configured[0].command.Name == "ssh-tools")
 	for index, configuredTool := range configured {
 		if configuredTool.skipped != "" {
 			if err := rememberTool(app.Platform, configuredTool.command.Name); err != nil {

@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
@@ -118,11 +118,11 @@ func (server *GUIServer) Handler(host string) http.Handler {
 			state, err := server.session.Connect(request.Context(), body.Name, body.Link)
 			respond(writer, state, err, "")
 		case "POST api/signin":
-			var body struct{ Remote, Username, Token, Remember string }
+			var body struct{ Remote, Username, Token string }
 			if !decode(writer, request, &body) {
 				return
 			}
-			state, err := server.session.SignIn(request.Context(), body.Remote, SessionCredential{Username: body.Username, Token: body.Token}, RememberMode(body.Remember))
+			state, err := server.session.SignIn(request.Context(), body.Remote, SessionCredential{Username: body.Username, Token: body.Token})
 			respond(writer, state, err, body.Token)
 		case "POST api/preview":
 			var body Endpoints
@@ -138,6 +138,27 @@ func (server *GUIServer) Handler(host string) http.Handler {
 			}
 			outcome, err := server.session.Sync(request.Context(), body)
 			respond(writer, outcome, err, "")
+		case "POST api/import":
+			var body struct{ Link, Path, Token string }
+			if !decode(writer, request, &body) {
+				return
+			}
+			state, err := server.session.Import(request.Context(), body.Link, body.Path, SessionCredential{Token: body.Token})
+			respond(writer, state, err, body.Token)
+		case "POST api/local":
+			var body LocalRequest
+			if !decode(writer, request, &body) {
+				return
+			}
+			outcome, err := server.session.SyncFolder(request.Context(), body)
+			respond(writer, outcome, err, "")
+		case "POST api/forget":
+			var body struct{ Host string }
+			if !decode(writer, request, &body) {
+				return
+			}
+			state, err := server.session.Forget(request.Context(), body.Host)
+			respond(writer, state, err, "")
 		case "POST api/heartbeat":
 			server.touch()
 			writeJSON(writer, http.StatusOK, map[string]bool{"ok": true})
@@ -205,7 +226,7 @@ func respond(writer http.ResponseWriter, value any, err error, secret string) {
 	case errors.As(err, &auth):
 		status = http.StatusUnauthorized
 		body["authRemote"] = auth.Remote
-	case errors.Is(err, ErrStalePreview):
+	case errors.Is(err, ErrStalePreview), errors.Is(err, ErrConflict):
 		status = http.StatusConflict
 	case errors.Is(err, ErrDirtyTree):
 		status = http.StatusLocked

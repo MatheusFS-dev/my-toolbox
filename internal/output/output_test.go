@@ -25,11 +25,11 @@ func TestToolOutputPrefixesEveryMessageAndOpensWithBlankLine(t *testing.T) {
 
 func TestToolOutputMenuPrefixesOnlyQuestion(t *testing.T) {
 	var destination bytes.Buffer
-	output := New(&destination, "git-sync", fixedOutputClock, ColorModeNever)
+	output := New(&destination, "overleaf-sync", fixedOutputClock, ColorModeNever)
 	if err := output.Menu("How should Git remember credentials?", []string{"1. Secure credential manager", "2. Do not save"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "\n[09:32:23 git-sync PROMPT] How should Git remember credentials?\n  1. Secure credential manager\n  2. Do not save\n"
+	want := "\n[09:32:23 overleaf-sync PROMPT] How should Git remember credentials?\n  1. Secure credential manager\n  2. Do not save\n"
 	if destination.String() != want {
 		t.Fatalf("menu = %q, want %q", destination.String(), want)
 	}
@@ -37,11 +37,11 @@ func TestToolOutputMenuPrefixesOnlyQuestion(t *testing.T) {
 
 func TestToolOutputMenuColorsQuestionAndChoices(t *testing.T) {
 	var destination bytes.Buffer
-	output := New(&destination, "git-sync", fixedOutputClock, ColorMode256)
+	output := New(&destination, "overleaf-sync", fixedOutputClock, ColorMode256)
 	if err := output.Menu("Choose", []string{"1. First"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "\n\x1b[36m[09:32:23 git-sync PROMPT] Choose\x1b[0m\n\x1b[36m  1. First\x1b[0m\n"
+	want := "\n\x1b[36m[09:32:23 overleaf-sync PROMPT] Choose\x1b[0m\n\x1b[36m  1. First\x1b[0m\n"
 	if destination.String() != want {
 		t.Fatalf("menu = %q, want %q", destination.String(), want)
 	}

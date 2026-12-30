@@ -80,13 +80,13 @@ def audit_runtime_sources():
         if re.search(r"\bprint\s*\(", line):
             violations.append(f"packages/ssh_tools/direct_link.py:{number}: raw print bypasses TerminalOutput")
 
-    git_sync = ROOT / "internal/features/gitsync/git_sync.go"
-    if 'Selection (required)' in git_sync.read_text(encoding="utf-8"):
-        violations.append("internal/features/gitsync/git_sync.go: redundant selection prompt after a menu")
-    for number, line in enumerate(git_sync.read_text(encoding="utf-8").splitlines(), 1):
+    overleaf_sync = ROOT / "internal/features/overleafsync/overleaf_sync.go"
+    if 'Selection (required)' in overleaf_sync.read_text(encoding="utf-8"):
+        violations.append("internal/features/overleafsync/overleaf_sync.go: redundant selection prompt after a menu")
+    for number, line in enumerate(overleaf_sync.read_text(encoding="utf-8").splitlines(), 1):
         if re.search(r"fmt\.F(?:print|printf|println)\s*\(", line):
             violations.append(
-                f"{git_sync.relative_to(ROOT)}:{number}: raw human output bypasses toolOutput"
+                f"{overleaf_sync.relative_to(ROOT)}:{number}: raw human output bypasses toolOutput"
             )
 
     for name in ("alacritty", "kitty"):

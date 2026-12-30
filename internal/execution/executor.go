@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/MatheusFS-dev/my-toolbox/internal/catalog"
-	"github.com/MatheusFS-dev/my-toolbox/internal/features/gitsync"
+	"github.com/MatheusFS-dev/my-toolbox/internal/features/overleafsync"
 	"github.com/MatheusFS-dev/my-toolbox/internal/features/ssh"
 	"github.com/MatheusFS-dev/my-toolbox/internal/protocol"
 	"io"
@@ -298,15 +298,15 @@ func (executor ProcessExecutor) Run(command Command, answers map[string]any, arg
 		}
 		return ssh.RunSSHTools(executor.Root, executor.Environment, executor.Platform, executor.Input, executor.Output, executor.Error)
 	}
-	if command.Name == "git-sync" {
+	if command.Name == "overleaf-sync" {
 		if len(arguments) != 0 {
-			return fmt.Errorf("git-sync does not accept arguments")
+			return fmt.Errorf("overleaf-sync does not accept arguments")
 		}
-		runner := gitsync.ExecGitRunner{Input: executor.Input}
-		if gitsync.GraphicalSessionAvailable(executor.Environment, os.Getenv) {
-			return gitsync.RunGitSyncGUI(context.Background(), runner, gitsync.CurrentDirectory(), executor.Environment, executor.Output, gitsync.OpenBrowser(executor.Environment))
+		runner := overleafsync.ExecGitRunner{Input: executor.Input}
+		if overleafsync.GraphicalSessionAvailable(executor.Environment, os.Getenv) {
+			return overleafsync.RunOverleafSyncGUI(context.Background(), runner, overleafsync.CurrentDirectory(), executor.Environment, executor.Output, overleafsync.OpenBrowser(executor.Environment))
 		}
-		return gitsync.RunGitSyncFallback(context.Background(), runner, gitsync.CurrentDirectory(), executor.Input, executor.Output)
+		return overleafsync.RunOverleafSyncFallback(context.Background(), runner, overleafsync.CurrentDirectory(), executor.Input, executor.Output)
 	}
 	if command.Protocol == "builtin" || command.Name == "update" {
 		return executor.Builtins.Run(command.Name, arguments)
