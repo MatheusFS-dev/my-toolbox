@@ -27,7 +27,7 @@ Use the bad-response-pattern reference only when one of these checks identifies 
 
 When a defect may recur, search the full in-scope artifact before verification and correct every occurrence without broadening into unrelated rewriting. Apply presentation fixes consistently to structurally similar tables and passages.
 
-For manuscripts and reviewer responses, perform a claim-balance check during this same revision pass. Search repeated negative constructions such as “does not establish,” “not evaluated,” “cannot,” and “no formal.” Read each hit in context rather than deleting it mechanically. Keep a caveat when it changes the interpretation of a material result. Merge duplicated caveats, move procedural absences out of results prose when appropriate, and recast remaining boundaries as affirmative scoped claims when their meaning is preserved. Check the abstract, contribution statement, discussion, conclusion, and response letter together so that neither a broad claim nor a defensive caveat contradicts the actual evidence. Verify that the central supported contribution remains explicit after revision.
+Perform a claim-balance check during this same revision pass, for any length of prose. Search for ", not", "rather than", "does not", "should not be", "cannot", "not evaluated", "no formal", "therefore establish", "therefore characterize", "only", "This is", "This formulation", "materially", and "substantially", and read the last sentence of every paragraph. For each hit that limits a result, answer: "Which number or comparison in this text would be misread without it?" With no answer, delete the sentence or clause without recasting it. With an answer, keep it once, where that number appears. A sentence of the form "This [noun] matches, reflects, or ensures ..." becomes a "which" clause of the sentence before it, or goes. For a vague size word, give the number. Check the abstract, contribution statement, discussion, conclusion, and response letter together, and verify that the central supported contribution remains explicit.
 
 Create a brief hidden revision report, apply its changes once, then stop general polishing. Do not expose the report unless requested.
 
@@ -40,7 +40,9 @@ Verify the revised artifact, not the initial draft. This phase is an objective c
 ### Evidence and claims
 
 - Every material claim is supported, scoped, or clearly framed as a limitation or future target.
-- Novelty, comparison, deployment, and generalization claims state their boundary.
+- Novelty, comparison, deployment, and generalization claims are worded within their evidence.
+- Each limitation appears in one place.
+- Every percentage has its reference.
 - Standard tools are not mislabeled as contributions.
 - Aggregate differences are not described as statistically significant without evidence.
 - Proxy metrics and module-level results are not presented as end-to-end validation.
@@ -48,7 +50,7 @@ Verify the revised artifact, not the initial draft. This phase is an objective c
 
 ### Preservation
 
-Compare against the supplied source for facts, causal relations, numbers, signs, units, citations, equations, labels, terminology, acronym expansion, notation, capitalization, and measured versus proposed status. Any change requires explicit user authorization.
+Compare against the supplied source for facts, causal relations, numbers, signs, units, citations, equations, labels, terminology, acronym expansion, notation, capitalization, and measured versus proposed status. Any change requires explicit user authorization, except rounding and unit conversion of raw notes under "Numbers and Names" in the drafting module.
 
 ### Structure and output
 
@@ -58,7 +60,7 @@ Compare against the supplied source for facts, causal relations, numbers, signs,
 - Hidden brainstorming notes, revision reports, placeholders, and tool artifacts are absent.
 - Formatting follows the requested plain-text or LaTeX contract.
 - Every cited bibliography entry follows the style-guide "Bibliography Entries" rules: venue et al. threshold, required fields, abbreviated venue names, published version of preprints, protected title capitalization, and no unrequested DOI or URL. Unverifiable fields are reported, not invented.
-- Every figure and table is cited and interpreted; captions define the metrics and abbreviated columns needed to read them, and decimal formatting is consistent.
+- Every figure and table is cited and interpreted; captions define the metrics and abbreviated columns needed to read them, and each quantity keeps one unit and one decimal pattern across prose, tables, and captions.
 
 When complete LaTeX sources and tools are available, compile or lint before claiming compilation success. Otherwise state only what was inspected.
 

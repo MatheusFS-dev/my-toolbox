@@ -20,7 +20,7 @@ Revision behavior:
 
 Safer pattern:
 
-> Under the adopted representation, searched spaces, benchmark, and target-device measurements, compact models provide the strongest observed standalone accuracy-cost trade-off. Different encodings, operating conditions, datasets, or hardware backends may change both absolute performance and the model ranking.
+> Under the adopted representation, searched spaces, benchmark, and target-device measurements, compact models provide the strongest observed standalone accuracy-cost trade-off.
 ## Example 15, end-to-end system is claimed but only one module is evaluated
 
 Risky previous wording:
@@ -40,7 +40,7 @@ Revision behavior:
 
 Safer pattern:
 
-> The system implements sensing, tracking, motion cues, decision logic, and alert generation in one pipeline. The present evaluation quantifies the sensing module and platform-level execution cost. Validation of decision correctness and alert reliability remains separate unless warning-level labels or module-level tests are reported.
+> The system implements sensing, tracking, motion cues, decision logic, and alert generation in one pipeline. The present evaluation quantifies the sensing module and platform-level execution cost.
 ## Example 18, interpretability is overclaimed
 
 Risky previous wording:
@@ -60,7 +60,7 @@ Revision behavior:
 
 Safer pattern:
 
-> The decision module provides an inspectable score through transparent rules and tunable parameters. In this version, interpretability refers to the visibility of the rule structure, not to user-study validation or empirically verified decision correctness.
+> The decision module provides an inspectable score through transparent rules and tunable parameters.
 ## Example 19, known failure modes of a lightweight component are unqualified
 
 Risky previous wording:
@@ -156,4 +156,4 @@ Revision behavior:
 
 Safer pattern:
 
-> The dataset mainly supports evaluation under the dominant conditions represented in the collected samples. Because adverse-condition samples are sparse, the reported results should not be interpreted as evidence of robustness under degraded settings. Targeted acquisition and stress testing are needed.
+> The dataset mainly supports evaluation under the dominant conditions represented in the collected samples. Adverse conditions account for 3% of the samples, so the aggregate score mainly reflects clear conditions.

@@ -35,11 +35,11 @@ Revision behavior:
 
 - Do not equate one timing result with deployment readiness.
 - State which deployment dimension the evidence supports.
-- Add remaining deployment constraints as limitations or scope conditions.
+- Name a remaining constraint only when it changes how the reported number should be read.
 
 Safer pattern:
 
-> The latency result supports real-time feasibility on the measured platform. Full deployment also depends on input synchronization, memory limits, distribution shift, robustness to changing conditions, integration with the surrounding system, and the reliability requirements of the target application.
+> On the measured platform, inference takes 18 ms per frame, within the 33 ms frame period.
 ## Example 23, custom throughput metric is treated as complete throughput
 
 Risky previous wording:
@@ -58,7 +58,7 @@ Revision behavior:
 
 Safer pattern:
 
-> The custom throughput metric is reported as a workload-dependent indicator, not as a frame-level throughput measure. Because it varies with input density, it should be interpreted together with processed frames per second, per-frame latency, average workload per frame, and stage-level timing.
+> The custom throughput metric counts processed objects per second, so it rises with input density. Processed frames per second and per-frame latency are reported next to it.
 ## Example 24, power and energy efficiency are under-specified
 
 Risky previous wording:
@@ -77,7 +77,7 @@ Revision behavior:
 
 Safer pattern:
 
-> Among the tested configurations, this setup gives the highest observed efficiency under the stated workload. This result is not a general efficiency frontier unless power is measured under a reproducible protocol and compared with published systems using comparable models, inputs, workloads, and postprocessing.
+> Among the tested configurations, this setup gives the highest observed efficiency under the stated workload. Power was measured at the board input and averaged over the active window.
 ## Example 25, bottlenecks are hidden behind aggregate latency
 
 Risky previous wording:
@@ -96,4 +96,4 @@ Revision behavior:
 
 Safer pattern:
 
-> System latency is defined as wall time from input availability to output emission, including preprocessing, inference, postprocessing, tracking or association, decision logic, and output prioritization when these stages are active. If only end-to-end latency is measured, bottleneck claims should remain qualitative unless stage-level profiling is reported.
+> System latency is defined as wall time from input availability to output emission, including preprocessing, inference, postprocessing, tracking or association, decision logic, and output prioritization when these stages are active.

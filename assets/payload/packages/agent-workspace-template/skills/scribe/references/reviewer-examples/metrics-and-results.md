@@ -20,7 +20,7 @@ Revision behavior:
 
 Safer pattern:
 
-> The compressed model preserves statistically comparable accuracy while reducing computational cost. Its practical value is the lower resource requirement, not a decisive accuracy gain.
+> The compressed model preserves statistically comparable accuracy while reducing computational cost.
 ## Example 5, statistical superiority is implied without paired evidence
 
 Risky previous wording:
@@ -39,7 +39,7 @@ Revision behavior:
 
 Safer pattern:
 
-> Relative to prior aggregate reports, the model obtains the highest reported value on the primary metric among the compared entries. Because paired predictions are unavailable for those baselines, this comparison is descriptive rather than a test of statistical superiority.
+> Against the aggregate scores published for prior models, the model obtains the highest value on the primary metric, 1.2 points above the closest one.
 ## Example 11, proxy metric is presented as full system evaluation
 
 Risky previous wording:
@@ -58,7 +58,7 @@ Revision behavior:
 
 Safer pattern:
 
-> The metric is used as a proxy system-level indicator derived from the model output. It connects prediction quality to an application-relevant quantity, but it is not a full end-to-end evaluation with all feedback, scheduling, environmental, and hardware effects included.
+> The metric is used as a proxy system-level indicator derived from the model output. It excludes scheduling overhead, which is larger for the proposed method, so the net gain is smaller than the reported one.
 ## Example 16, result paragraph does not match the stated theme
 
 Risky previous wording:
@@ -77,7 +77,7 @@ Revision behavior:
 
 Safer pattern:
 
-> The evaluation reports module-level accuracy and platform-level runtime, power, and energy for the implemented loop. These results characterize perception accuracy and execution cost. They do not by themselves establish end-to-end decision quality unless the downstream module is evaluated with task-level metrics.
+> The evaluation reports module-level accuracy and platform-level runtime, power, and energy for the implemented loop.
 ## Example 17, motivation remains qualitative
 
 Risky previous wording:

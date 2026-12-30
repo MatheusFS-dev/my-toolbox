@@ -34,27 +34,7 @@ This is repetitive, defensive, and may imply that a valid scoped result is usele
 
 > The method improves the metric across the evaluated conditions.
 
-Add a limitation only when it changes interpretation, answers a likely objection, or motivates future work. Never remove a real limitation merely to sound stronger.
-
-## Limitations that appear to invalidate the work
-
-**Avoid:** Describing scope boundaries as fundamental defects or listing every untested possibility.
-
-> The evaluation uses one dataset and therefore cannot establish that the method is useful in practice. Other inputs, environments, objectives, or implementations may produce different behavior.
-
-This overstates what the missing evidence means and invites readers to dismiss more than the evidence justifies.
-
-**Prefer:** State the established result first, identify the exact boundary, and explain its consequence without speculation.
-
-> The method improved the target metric on the evaluated dataset. Additional datasets are needed to determine how consistently this gain transfers to other data distributions.
-
-Frame limitations with three elements:
-
-1. **Established result:** What the evidence does support.
-2. **Exact boundary:** What was not evaluated or cannot be inferred.
-3. **Proportionate consequence:** What remains uncertain, without implying that the demonstrated result is invalid.
-
-Use strong conclusions such as “the method is not practical,” “the result is not generalizable,” or “the evidence is insufficient” only when the evidence supports them. Otherwise name the unevaluated dimension precisely. Keep limitations brief and consolidate secondary ones in a discussion or future-work passage instead of attaching a defensive disclaimer to every result.
+Add a limitation only when a number or comparison in the text would be misread without it. Never remove a real limitation merely to sound stronger.
 
 ## Treating differences as deficiencies
 
@@ -99,6 +79,14 @@ Use only the conditions needed to define the scientific problem. Do not manufact
 **Prefer:** State the common comparison rule once, then retain only item-specific qualifications.
 
 > Numerical results are compared only within shared evaluation protocols. Study-specific differences are noted below where they affect interpretation.
+
+**Avoid:** Following a correct result with a defense nobody asked for.
+
+> The threshold is the first percentile of the reference distribution. It is a controlled evaluation point rather than a reliability target.
+
+**Prefer:** Stop after the result. Keep an explanation only for something the reader sees and would misread.
+
+> The two groups are evaluated on different held-out samples, so their references differ slightly.
 
 ## Protocol differences treated as total incomparability
 
@@ -229,7 +217,13 @@ Do not omit details required for reproducibility, such as sample selection, cali
 
 > These complementary results are combined only after each comparison is shown.
 
-**Prefer:** Present the plots or comparisons directly. Explain a structural choice only when readers would otherwise misinterpret the evidence.
+> The model needs only their separation from the items below the threshold. This target matches the evaluation metric.
+
+**Prefer:** Join a short remark to the sentence it comments on.
+
+> The model needs only their separation from the items below the threshold, which matches the evaluation metric.
+
+Present the plots or comparisons directly. Explain a structural choice only when readers would otherwise misinterpret the evidence.
 
 Keep definitions in one authoritative location and use a short reminder or cross-reference elsewhere.
 
@@ -248,18 +242,6 @@ When removing or changing a concept, also check references, summaries, captions,
 **Prefer:** Infer the intended claim, rewrite it for the target audience, and make the smallest set of consistency edits required. Preserve confirmed facts and leave unrelated content unchanged.
 
 When a reported defect is likely systematic, search the full in-scope artifact and correct every occurrence. Check structurally similar tables, captions, summaries, and downstream conclusions instead of fixing only the named location.
-
-## Blunt attribution caveats after pipeline results
-
-**Avoid:** Ending a pipeline-level result with a crude disclaimer that overshadows the established evidence.
-
-> The complete pipeline fails. This does not isolate the contribution of any individual stage.
-
-**Prefer:** State the supported level of attribution and the remaining resolution neutrally.
-
-> The evaluation identifies failure at the complete-pipeline level. Stage-specific contributions remain unresolved by this experiment.
-
-Do not imply that pipeline evidence is invalid merely because component attribution requires a separate analysis.
 
 ## Caveats that negate a justified stage decision
 
