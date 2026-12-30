@@ -59,6 +59,19 @@ class LongRunningCommandsTest(unittest.TestCase):
         self.assertNotIn("nohup", command)
         self.assertNotRegex(command, r"&\s*$")
 
+    def test_gate_requires_estimated_duration_and_finish_time(self) -> None:
+        """Long runs and background tasks must report duration and finish ETA without blocking."""
+        gate = self.gate()
+
+        self.assertIn("each background task", gate)
+        self.assertIn("estimated duration", gate)
+        self.assertIn("estimated local finish time", gate)
+        self.assertIn("without blocking execution or asking for confirmation", gate)
+        self.assertIn(
+            "{task description} should take around 2 hours and finish by 13:38 today.",
+            gate,
+        )
+
     def test_every_prompt_reminder_mentions_the_gate(self) -> None:
         """Repeat the rule in each agent hook that reminds per prompt."""
         for path, count in (

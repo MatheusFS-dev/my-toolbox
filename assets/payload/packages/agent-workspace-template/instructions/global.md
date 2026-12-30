@@ -87,6 +87,7 @@ Follow applicable project instructions and matching skills. Never modify skill f
 ## Long-running commands gate
 
 - Applies to commands expected to run longer than 1 minute, such as training, benchmarks, long tests, and builds.
+- Always tell the user the estimated duration and the estimated local finish time for each long run and each background task as an informational update (check the current local time if needed), without blocking execution or asking for confirmation. Example: "{task description} should take around 2 hours and finish by 13:38 today."
 - Never poll a running job with short waits, sleep loops, repeated status calls, or repeated log reads. Every poll resends the whole context.
 - Claude and Antigravity, interactive: run the job in the background, end the turn, and wait for the native completion notification.
 - Codex, up to 1 hour, or any `codex exec` run: wait with one empty `write_stdin` and `yield_time_ms=3600000`. It returns as soon as the job exits. Repeat it only if the job is still running.
