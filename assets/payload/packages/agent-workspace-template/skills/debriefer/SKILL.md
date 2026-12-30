@@ -66,8 +66,9 @@ These rules decide how the explanation teaches. They matter more than layout.
 
 - The first sentence or two give the answer. They carry no label. Later
   paragraphs add evidence and detail to it instead of rewording it.
-- Text is plain, without bold, in chat and in saved reports. Use bold only when
-  the user asks or the notation requires it, such as vectors in math.
+- Text is plain, without bold or emojis, in chat and in saved reports. Use bold
+  only when the user asks or the notation requires it, such as vectors in math,
+  and use emojis only when the user asks.
 - An inline label ends with a colon: "CE against MSE: CE wins in every table."
 - The case file lists what to cover, in order. Each item becomes a short
   paragraph of two to four sentences. Paragraph breaks do the structuring.

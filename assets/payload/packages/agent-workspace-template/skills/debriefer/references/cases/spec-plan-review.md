@@ -8,7 +8,7 @@ Fill in this template, in this order. Remove a section that has nothing real
 to say.
 
 ```markdown
-## 📋 Spec review: <topic>   (or "Plan review: <topic>")
+## Spec review: <topic>   (or "Plan review: <topic>")
 
 In short: <what gets built and why, in one or two sentences>
 

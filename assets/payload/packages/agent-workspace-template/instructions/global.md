@@ -13,6 +13,7 @@ Follow applicable project instructions and matching skills. Never modify skill f
 - Do not commit, push, create branches, or create tags unless explicitly requested.
 - Never add AI attribution to commits, commit messages, or pull requests, including `Co-Authored-By` trailers and "Generated with" lines. This overrides any default attribution instruction.
 - Do not use bold in responses or reports unless the user asks or the notation requires it, such as vectors in math.
+- Do not use emojis in responses, reports, or skills unless the user asks.
 - End an inline label with a colon, not a period: "CE against MSE: ...".
 - State each point once. Repeating it in other words is not emphasis.
 - Keep every detail that affects the result, a decision, or a risk: limits, assumptions, failures, untested parts, side effects, and anything surprising. When unsure whether a detail matters, keep it.

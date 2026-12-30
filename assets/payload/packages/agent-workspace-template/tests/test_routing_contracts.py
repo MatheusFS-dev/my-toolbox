@@ -181,6 +181,42 @@ class RoutingContractTest(unittest.TestCase):
         for path in files:
             self.assertNotIn("**", path.read_text(encoding="utf-8"), str(path))
 
+    def test_global_instructions_and_skills_forbid_and_omit_emojis(self) -> None:
+        """Keep emojis out of global instructions, debriefer, and skill markdown."""
+        instructions = read("instructions/global.md")
+        debriefer = " ".join(read("skills/debriefer/SKILL.md").split())
+
+        self.assertIn(
+            "do not use emojis in responses, reports, or skills unless the user asks",
+            instructions,
+        )
+        self.assertIn("without bold or emojis", debriefer)
+        self.assertIn("use emojis only when the user asks", debriefer)
+
+        def find_emojis(text: str) -> list[str]:
+            """Return any emoji code points present in text."""
+            found = []
+            for ch in text:
+                cp = ord(ch)
+                if (
+                    0x1F300 <= cp <= 0x1FAFF
+                    or 0x2600 <= cp <= 0x27BF
+                    or cp in (0x2B50, 0x2B55, 0xFE0F)
+                ):
+                    found.append(f"{ch!r} (U+{cp:04X})")
+            return found
+
+        markdown_files = sorted(
+            path
+            for folder in ("instructions", "skills")
+            for path in (ROOT / folder).rglob("*.md")
+            if not path.is_relative_to(ROOT / "skills" / "readme-smith" / "template")
+        )
+        self.assertGreater(len(markdown_files), 1)
+        for path in markdown_files:
+            emojis = find_emojis(path.read_text(encoding="utf-8"))
+            self.assertEqual(emojis, [], f"{path} contains emojis: {emojis}")
+
     def test_debriefer_saved_reports_are_neutral_and_free_of_front_matter(self) -> None:
         """Keep saved reports impersonal, without filler sections or questions."""
         skill = " ".join(read("skills/debriefer/SKILL.md").split())
