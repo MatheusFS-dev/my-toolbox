@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
@@ -95,7 +95,7 @@ func TestPairRemotesOverleafAsOrigin(t *testing.T) {
 }
 
 func TestConnectRemoteAddsRemote(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	link := "https://git.overleaf.com/abc123"
 	if err := ConnectRemote(context.Background(), ExecGitRunner{}, repository, "overleaf", link); err != nil {
 		t.Fatal(err)

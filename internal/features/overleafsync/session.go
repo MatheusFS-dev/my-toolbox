@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
@@ -84,6 +84,9 @@ type PageState struct {
 	Setup             bool         `json:"setup"`
 	RepositoryMissing bool         `json:"repositoryMissing"`
 	Notice            string       `json:"notice"`
+	NoRepository      bool         `json:"noRepository"`
+	Local             *LocalView   `json:"local"`
+	Tokens            []SavedToken `json:"tokens"`
 }
 
 // Preview lists what a synchronization would change.
@@ -117,6 +120,7 @@ type Session struct {
 	messages    *terminaloutput.ToolOutput
 	mutex       sync.Mutex
 	credentials map[string]SessionCredential
+	tokens      *TokenStore
 	syncs       int
 	lastCommit  string
 }
@@ -131,7 +135,7 @@ type Session struct {
 // Returns:
 //   - *Session: Session safe for concurrent callers. Calls run one at a time.
 func NewSession(runner InputGitRunner, directory string, messages *terminaloutput.ToolOutput) *Session {
-	return &Session{runner: runner, directory: directory, messages: messages, credentials: map[string]SessionCredential{}}
+	return &Session{runner: runner, directory: directory, messages: messages, credentials: map[string]SessionCredential{}, tokens: NewTokenStore(runner)}
 }
 
 // Summary reports how many synchronizations succeeded and the last commit.
@@ -148,7 +152,11 @@ func (session *Session) info(message string) {
 }
 
 func (session *Session) environment(remote GitRemote) []string {
-	return CredentialEnvironment(remote.PushURL, session.credentials[remote.Name])
+	credential, signedIn := session.credentials[remote.Name]
+	if !signedIn {
+		credential, _ = session.tokens.Lookup(remote.PushURL)
+	}
+	return CredentialEnvironment(remote.PushURL, credential)
 }
 
 // scrub removes every stored token from an error message.
@@ -185,6 +193,9 @@ func (session *Session) State(ctx context.Context) (PageState, error) {
 }
 
 func (session *Session) state(ctx context.Context) (PageState, error) {
+	if _, err := session.runner.Run(ctx, session.directory, nil, "rev-parse", "--show-toplevel"); err != nil {
+		return PageState{NoRepository: true, DisplayRoot: displayPath(session.directory), DirtyFiles: []string{}, Remotes: []RemoteView{}, Tokens: session.tokens.List(ctx, session.directory)}, nil
+	}
 	status, err := InspectRepository(ctx, session.runner, session.directory)
 	if err != nil {
 		return PageState{}, session.scrub(err)
@@ -192,7 +203,7 @@ func (session *Session) state(ctx context.Context) (PageState, error) {
 	state := PageState{
 		Root: status.Root, DisplayRoot: displayPath(status.Root), CurrentBranch: status.CurrentBranch,
 		Upstream: status.Upstream, DirtyFiles: status.DirtyFiles, Ahead: status.Ahead,
-		Remotes: []RemoteView{},
+		Remotes: []RemoteView{}, Tokens: session.tokens.List(ctx, status.Root),
 	}
 	if state.DirtyFiles == nil {
 		state.DirtyFiles = []string{}
@@ -246,6 +257,17 @@ func (session *Session) state(ctx context.Context) (PageState, error) {
 			view.Suggested = suggestDirection(ctx, session.runner, status.Root, view, repositoryBranch, overleafBranch)
 		}
 		state.Pair = &view
+	}
+	if state.RepositoryMissing && status.CurrentBranch != "" {
+		if overleafBranch, ok := chooseBranch(branchesByRemote[pair.Overleaf.Name], "main", "master"); ok {
+			outgoing, incoming, err := compareLocal(ctx, session.runner, status.Root, overleafBranch.Commit)
+			if err != nil {
+				// A repository that was not cloned from this project still opens.
+				state.Notice = session.scrub(err).Error()
+				return state, nil
+			}
+			state.Local = &LocalView{Branch: status.CurrentBranch, OverleafRemote: pair.Overleaf.Name, OverleafBranch: overleafBranch.Name, OverleafCommit: overleafBranch.Commit, Outgoing: outgoing, Incoming: incoming}
+		}
 	}
 	return state, nil
 }
@@ -328,19 +350,15 @@ func (session *Session) Connect(ctx context.Context, name, link string) (PageSta
 //   - ctx: Cancellation context.
 //   - remote: Remote name.
 //   - credential: Username and token. The username defaults to git.
-//   - mode: Where to remember the token.
 //
 // Returns:
 //   - PageState: State after the fetch with the token.
 //   - error: *InputError, *AuthRequiredError when rejected, or a Git failure.
-func (session *Session) SignIn(ctx context.Context, remote string, credential SessionCredential, mode RememberMode) (PageState, error) {
+func (session *Session) SignIn(ctx context.Context, remote string, credential SessionCredential) (PageState, error) {
 	session.mutex.Lock()
 	defer session.mutex.Unlock()
 	if strings.TrimSpace(credential.Token) == "" {
 		return PageState{}, &InputError{Message: "Paste the Git authentication token first."}
-	}
-	if mode != RememberSecure && mode != RememberPlaintext && mode != RememberSession {
-		return PageState{}, &InputError{Message: "Choose how to remember the token."}
 	}
 	if credential.Username == "" {
 		credential.Username = "git"
@@ -368,7 +386,7 @@ func (session *Session) SignIn(ctx context.Context, remote string, credential Se
 		}
 		return PageState{}, session.scrubWith(fetchErr, credential)
 	}
-	if err := RememberCredential(ctx, session.runner, status.Root, target, credential, mode); err != nil {
+	if err := session.tokens.Save(ctx, status.Root, target.PushURL, credential); err != nil {
 		return PageState{}, session.scrubWith(err, credential)
 	}
 	return session.state(ctx)
@@ -512,17 +530,17 @@ func (session *Session) Sync(ctx context.Context, request SyncRequest) (SyncOutc
 		message = defaultCommitMessage(request.Endpoints)
 	}
 	repository := GitRepository{Root: status.Root, OriginalRef: status.CurrentBranch, OriginalCommit: status.CurrentCommit, Remotes: status.Remotes}
-	selection := GitSyncSelection{
+	selection := OverleafSyncSelection{
 		SourceRemote: resolved.source, SourceBranch: GitBranch{Name: request.SourceBranch, Commit: resolved.sourceTip},
 		DestinationRemote: resolved.destination, DestinationBranch: GitBranch{Name: request.DestinationBranch, Commit: resolved.destTip},
 		CommitMessage: message, Environment: session.environment(resolved.destination),
 	}
-	plan, err := PlanGitSync(ctx, session.runner, repository, selection)
+	plan, err := PlanOverleafSync(ctx, session.runner, repository, selection)
 	if err != nil {
 		return SyncOutcome{}, session.scrub(err)
 	}
 	session.info(fmt.Sprintf("Synchronizing %s/%s to %s/%s...", request.SourceRemote, request.SourceBranch, request.DestinationRemote, request.DestinationBranch))
-	result, err := ExecuteGitSync(ctx, session.runner, plan)
+	result, err := ExecuteOverleafSync(ctx, session.runner, plan)
 	if err != nil {
 		if IsAuthenticationFailure(err.Error()) {
 			return SyncOutcome{}, &AuthRequiredError{Remote: resolved.destination.Name}
@@ -535,4 +553,134 @@ func (session *Session) Sync(ctx context.Context, request SyncRequest) (SyncOutc
 	session.syncs++
 	session.lastCommit = result.Commit
 	return SyncOutcome{Commit: result.Commit}, nil
+}
+
+// Import clones an Overleaf project into a new folder and switches the session to it.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - link: Pasted Overleaf link.
+//   - typedPath: Folder for the project.
+//   - credential: Token, or empty to use a remembered one.
+//
+// Returns:
+//   - PageState: State of the imported folder.
+//   - error: *InputError, *AuthRequiredError, or a Git failure.
+func (session *Session) Import(ctx context.Context, link, typedPath string, credential SessionCredential) (PageState, error) {
+	session.mutex.Lock()
+	defer session.mutex.Unlock()
+	normalized, _, err := NormalizeOverleafLink(link)
+	if err != nil {
+		return PageState{}, &InputError{Message: err.Error()}
+	}
+	path, err := ResolveImportPath(session.directory, typedPath)
+	if err != nil {
+		return PageState{}, err
+	}
+	typed := credential.Token != ""
+	if !typed {
+		credential, _ = session.tokens.Lookup(normalized)
+	}
+	if credential.Username == "" {
+		credential.Username = "git"
+	}
+	session.info(fmt.Sprintf("Importing the Overleaf project into %s...", path))
+	if err := ImportOverleaf(ctx, session.runner, normalized, path, CredentialEnvironment(normalized, credential)); err != nil {
+		if IsAuthenticationFailure(err.Error()) {
+			return PageState{}, &InputError{Message: "Overleaf needs a valid Git authentication token. Paste one and import again."}
+		}
+		return PageState{}, session.scrubWith(err, credential)
+	}
+	session.directory = path
+	notice := "Project imported into " + path + "."
+	if typed {
+		if err := session.tokens.Save(ctx, path, normalized, credential); err != nil {
+			notice += " The token could not be saved: " + session.scrubWith(err, credential).Error()
+			session.credentials[overleafRemoteName] = credential
+		}
+	}
+	state, err := session.state(ctx)
+	state.Notice = notice
+	return state, err
+}
+
+// LocalRequest confirms a synchronization of the local folder.
+type LocalRequest struct {
+	Direction      LocalDirection `json:"direction"`
+	OverleafRemote string         `json:"overleafRemote"`
+	OverleafBranch string         `json:"overleafBranch"`
+	OverleafCommit string         `json:"overleafCommit"`
+	Message        string         `json:"message"`
+}
+
+// SyncFolder brings Overleaf changes into the folder or sends the folder to Overleaf.
+//
+// Args:
+//   - ctx: Cancellation context.
+//   - request: Direction, the previewed Overleaf commit, and a commit message.
+//
+// Returns:
+//   - SyncOutcome: Commit the folder is at.
+//   - error: ErrStalePreview, ErrConflict, *InputError, *AuthRequiredError, or a Git failure.
+func (session *Session) SyncFolder(ctx context.Context, request LocalRequest) (SyncOutcome, error) {
+	session.mutex.Lock()
+	defer session.mutex.Unlock()
+	if request.Direction != LocalBring && request.Direction != LocalSend {
+		return SyncOutcome{}, &InputError{Message: "Choose to bring or to send."}
+	}
+	status, err := InspectRepository(ctx, session.runner, session.directory)
+	if err != nil {
+		return SyncOutcome{}, session.scrub(err)
+	}
+	remote, found := findRemote(status.Remotes, request.OverleafRemote)
+	if _, isOverleaf := OverleafProjectID(remote.ConfiguredURL); !found || !isOverleaf || status.CurrentBranch == "" {
+		return SyncOutcome{}, &InputError{Message: "Check out a branch of a repository that has an Overleaf remote."}
+	}
+	session.info(fmt.Sprintf("Fetching %s...", remote.Name))
+	if _, err := fetchRemoteBranches(ctx, session.runner, GitRepository{Root: status.Root}, remote, session.environment(remote)); err != nil {
+		if IsAuthenticationFailure(err.Error()) {
+			return SyncOutcome{}, &AuthRequiredError{Remote: remote.Name}
+		}
+		return SyncOutcome{}, session.scrub(err)
+	}
+	tip, err := branchTip(ctx, session.runner, status.Root, remote.Name, request.OverleafBranch)
+	if err != nil {
+		return SyncOutcome{}, err
+	}
+	if tip != request.OverleafCommit {
+		return SyncOutcome{}, &stalePreviewError{remote: remote.Name, branch: request.OverleafBranch}
+	}
+	message := strings.TrimSpace(request.Message)
+	if message == "" {
+		message = "Update from the local folder"
+	}
+	view := LocalView{OverleafRemote: remote.Name, OverleafBranch: request.OverleafBranch, OverleafCommit: tip}
+	session.info("Synchronizing the local folder...")
+	commit, err := SyncLocal(ctx, session.runner, status.Root, view, request.Direction, message, session.environment(remote))
+	if err != nil {
+		if IsAuthenticationFailure(err.Error()) {
+			return SyncOutcome{}, &AuthRequiredError{Remote: remote.Name}
+		}
+		return SyncOutcome{}, session.scrub(err)
+	}
+	session.syncs++
+	session.lastCommit = commit
+	return SyncOutcome{Commit: commit}, nil
+}
+
+// Forget removes one remembered token, or all of them when host is empty.
+func (session *Session) Forget(ctx context.Context, host string) (PageState, error) {
+	session.mutex.Lock()
+	defer session.mutex.Unlock()
+	for _, token := range session.tokens.List(ctx, session.directory) {
+		if host != "" && token.Host != host {
+			continue
+		}
+		session.info(fmt.Sprintf("Removing the saved token for %s...", token.Host))
+		if err := session.tokens.Delete(ctx, session.directory, token.Host); err != nil {
+			return PageState{}, session.scrub(err)
+		}
+	}
+	session.credentials = map[string]SessionCredential{}
+	return session.state(ctx)
 }

@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
@@ -16,6 +16,7 @@ type inputCall struct {
 
 type recordingInputRunner struct {
 	helper string
+	fill   string
 	calls  [][]string
 	inputs []inputCall
 }
@@ -30,6 +31,9 @@ func (runner *recordingInputRunner) Run(_ context.Context, _ string, _ []string,
 
 func (runner *recordingInputRunner) RunInput(_ context.Context, _ string, _ []string, input string, arguments ...string) (string, error) {
 	runner.inputs = append(runner.inputs, inputCall{arguments: append([]string(nil), arguments...), input: input})
+	if strings.Join(arguments, " ") == "credential fill" {
+		return runner.fill, nil
+	}
 	return "", nil
 }
 
@@ -67,7 +71,7 @@ func TestCredentialEnvironmentAnswersCredentialFill(t *testing.T) {
 func TestCredentialEnvironmentKeepsTokenOutOfKeysAndValuesExceptTokenVariable(t *testing.T) {
 	environment := CredentialEnvironment("https://git.overleaf.com/abc", SessionCredential{Username: "git", Token: "s3cret"})
 	for _, entry := range environment {
-		if strings.Contains(entry, "s3cret") && !strings.HasPrefix(entry, "TB_GIT_SYNC_TOKEN=") {
+		if strings.Contains(entry, "s3cret") && !strings.HasPrefix(entry, "TB_OVERLEAF_SYNC_TOKEN=") {
 			t.Fatalf("token leaked into %q", entry)
 		}
 	}
@@ -92,58 +96,5 @@ func TestIsAuthenticationFailure(t *testing.T) {
 	}
 	if IsAuthenticationFailure("fatal: couldn't find remote ref main") {
 		t.Fatal("unrelated error classified as authentication failure")
-	}
-}
-
-func TestRememberCredentialSecureRequiresSecureHelper(t *testing.T) {
-	runner := &recordingInputRunner{helper: "cache"}
-	err := RememberCredential(context.Background(), runner, "/repo", GitRemote{Name: "overleaf", PushURL: "https://git.overleaf.com/abc"}, SessionCredential{Username: "git", Token: "s3cret"}, RememberSecure)
-	want := "no secure Git credential manager is configured; configure Git Credential Manager or libsecret, then rerun"
-	if err == nil || err.Error() != want {
-		t.Fatalf("err = %v", err)
-	}
-	if len(runner.inputs) != 0 {
-		t.Fatal("credential approve must not run")
-	}
-}
-
-func TestRememberCredentialPassesTokenOnStandardInput(t *testing.T) {
-	runner := &recordingInputRunner{helper: "manager"}
-	remote := GitRemote{Name: "overleaf", PushURL: "https://git.overleaf.com/abc"}
-	if err := RememberCredential(context.Background(), runner, "/repo", remote, SessionCredential{Username: "git", Token: "s3cret"}, RememberSecure); err != nil {
-		t.Fatal(err)
-	}
-	if len(runner.inputs) != 1 || strings.Join(runner.inputs[0].arguments, " ") != "credential approve" {
-		t.Fatalf("inputs = %#v", runner.inputs)
-	}
-	want := "protocol=https\nhost=git.overleaf.com\nusername=git\npassword=s3cret\n\n"
-	if runner.inputs[0].input != want {
-		t.Fatalf("input = %q", runner.inputs[0].input)
-	}
-	for _, call := range append(append([][]string{}, runner.calls...), runner.inputs[0].arguments) {
-		if strings.Contains(strings.Join(call, " "), "s3cret") {
-			t.Fatalf("token in arguments: %v", call)
-		}
-	}
-}
-
-func TestRememberCredentialSessionWritesNothing(t *testing.T) {
-	runner := &recordingInputRunner{}
-	if err := RememberCredential(context.Background(), runner, "/repo", GitRemote{Name: "o", PushURL: "https://git.overleaf.com/a"}, SessionCredential{Username: "git", Token: "t"}, RememberSession); err != nil {
-		t.Fatal(err)
-	}
-	if len(runner.calls) != 0 || len(runner.inputs) != 0 {
-		t.Fatalf("calls = %v, inputs = %v", runner.calls, runner.inputs)
-	}
-}
-
-func TestRememberCredentialPlaintextConfiguresStoreThenApproves(t *testing.T) {
-	runner := &recordingInputRunner{}
-	remote := GitRemote{Name: "o", PushURL: "https://git.overleaf.com/a"}
-	if err := RememberCredential(context.Background(), runner, "/repo", remote, SessionCredential{Username: "git", Token: "t"}, RememberPlaintext); err != nil {
-		t.Fatal(err)
-	}
-	if len(runner.calls) != 1 || strings.Join(runner.calls[0], " ") != "config --global credential.https://git.overleaf.com/a.helper store" || len(runner.inputs) != 1 {
-		t.Fatalf("calls = %v, inputs = %v", runner.calls, runner.inputs)
 	}
 }

@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"bufio"
@@ -39,7 +39,7 @@ func (runner *recordingGitRunner) Run(_ context.Context, _ string, _ []string, a
 }
 
 func TestDiscoverGitRepositoryFromSubdirectory(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	nested := filepath.Join(repository, "chapters", "one")
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestDiscoverGitRepositoryFromSubdirectory(t *testing.T) {
 }
 
 func TestDiscoverGitRepositoryRejectsDirtyTree(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	if err := os.WriteFile(filepath.Join(repository, "untracked.txt"), []byte("dirty"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestDiscoverGitRepositoryRejectsDirtyTree(t *testing.T) {
 }
 
 func TestDiscoverGitRepositoryRedactsEmbeddedHTTPSCredentials(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	runGit(t, repository, "remote", "set-url", "origin", "https://user:secret@example.com/team/project.git")
 
 	discovered, err := DiscoverGitRepository(context.Background(), ExecGitRunner{}, repository)
@@ -92,8 +92,8 @@ func TestDiscoverGitRepositoryRedactsEmbeddedHTTPSCredentials(t *testing.T) {
 	}
 }
 
-func TestExecuteGitSyncPreservesDestinationHistory(t *testing.T) {
-	repository := newGitSyncRepository(t)
+func TestExecuteOverleafSyncPreservesDestinationHistory(t *testing.T) {
+	repository := newOverleafSyncRepository(t)
 	runGit(t, repository, "checkout", "-b", "source")
 	if err := os.WriteFile(filepath.Join(repository, "paper.tex"), []byte("source\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -116,21 +116,21 @@ func TestExecuteGitSyncPreservesDestinationHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := GitSyncSelection{
+	selection := OverleafSyncSelection{
 		SourceRemote:      discovered.Remotes[1],
 		SourceBranch:      findGitBranch(t, branchesOrigin, "source"),
 		DestinationRemote: discovered.Remotes[0],
 		DestinationBranch: findGitBranch(t, branchesBackup, "main"),
 		CommitMessage:     "Sync origin/source to backup/main",
 	}
-	plan, err := PlanGitSync(context.Background(), ExecGitRunner{}, discovered, selection)
+	plan, err := PlanOverleafSync(context.Background(), ExecGitRunner{}, discovered, selection)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if plan.Changes.Modified != 1 || plan.Changes.Added != 0 || plan.Changes.Deleted != 0 {
 		t.Fatalf("changes = %#v", plan.Changes)
 	}
-	result, err := ExecuteGitSync(context.Background(), ExecGitRunner{}, plan)
+	result, err := ExecuteOverleafSync(context.Background(), ExecGitRunner{}, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +147,8 @@ func TestExecuteGitSyncPreservesDestinationHistory(t *testing.T) {
 	}
 }
 
-func TestRunGitSyncCancelsBeforeMutation(t *testing.T) {
-	repository := newGitSyncRepository(t)
+func TestRunOverleafSyncCancelsBeforeMutation(t *testing.T) {
+	repository := newOverleafSyncRepository(t)
 	runGit(t, repository, "push", "backup", "HEAD:main")
 	if err := os.WriteFile(filepath.Join(repository, "paper.tex"), []byte("changed\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -156,9 +156,9 @@ func TestRunGitSyncCancelsBeforeMutation(t *testing.T) {
 	runGit(t, repository, "add", "paper.tex")
 	runGit(t, repository, "commit", "-m", "change source")
 	runGit(t, repository, "push", "origin", "HEAD:main")
-	input := strings.NewReader("2\n1\n1\n1\n\nNo\n")
+	input := strings.NewReader("1\n2\n1\n1\n1\n\nNo\n")
 	output := &bytes.Buffer{}
-	err := RunGitSync(context.Background(), ExecGitRunner{}, repository, "linux-amd64", input, output, output)
+	err := RunOverleafSync(context.Background(), ExecGitRunner{}, repository, "linux-amd64", input, output, output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,14 +171,14 @@ func TestRunGitSyncCancelsBeforeMutation(t *testing.T) {
 	if strings.Contains(output.String(), "[No/yes]") {
 		t.Fatalf("output contains a legacy default marker: %q", output.String())
 	}
-	assertGitSyncOutputContract(t, output.String())
+	assertOverleafSyncOutputContract(t, output.String())
 	if strings.Contains(output.String(), " SUCCESS]") {
 		t.Fatalf("cancelled output contains success: %q", output.String())
 	}
 }
 
-func TestRunGitSyncWritesOneSuccessSummary(t *testing.T) {
-	repository := newGitSyncRepository(t)
+func TestRunOverleafSyncWritesOneSuccessSummary(t *testing.T) {
+	repository := newOverleafSyncRepository(t)
 	runGit(t, repository, "push", "backup", "HEAD:main")
 	if err := os.WriteFile(filepath.Join(repository, "paper.tex"), []byte("changed\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -186,14 +186,14 @@ func TestRunGitSyncWritesOneSuccessSummary(t *testing.T) {
 	runGit(t, repository, "add", "paper.tex")
 	runGit(t, repository, "commit", "-m", "change source")
 	runGit(t, repository, "push", "origin", "HEAD:main")
-	input := strings.NewReader("2\n1\n1\n1\n\nyes\n")
+	input := strings.NewReader("1\n2\n1\n1\n1\n\nyes\n")
 	output := &bytes.Buffer{}
 
-	err := RunGitSync(context.Background(), ExecGitRunner{}, repository, "linux-amd64", input, output, output)
+	err := RunOverleafSync(context.Background(), ExecGitRunner{}, repository, "linux-amd64", input, output, output)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertGitSyncOutputContract(t, output.String())
+	assertOverleafSyncOutputContract(t, output.String())
 	if count := strings.Count(output.String(), " SUCCESS]"); count != 1 {
 		t.Fatalf("success count = %d, output = %q", count, output.String())
 	}
@@ -202,7 +202,7 @@ func TestRunGitSyncWritesOneSuccessSummary(t *testing.T) {
 	}
 }
 
-func assertGitSyncOutputContract(t *testing.T, output string) {
+func assertOverleafSyncOutputContract(t *testing.T, output string) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
 	if len(lines) == 0 || lines[0] != "" {
@@ -216,47 +216,16 @@ func assertGitSyncOutputContract(t *testing.T, output string) {
 		if strings.HasPrefix(line, "  ") && inMenu {
 			continue
 		}
-		if !strings.Contains(line, " git-sync ") || !strings.HasPrefix(line, "[") {
-			t.Fatalf("unprefixed git-sync output line %q in %q", line, output)
+		if !strings.Contains(line, " overleaf-sync ") || !strings.HasPrefix(line, "[") {
+			t.Fatalf("unprefixed overleaf-sync output line %q in %q", line, output)
 		}
 		inMenu = strings.Contains(line, " PROMPT] Select ") || strings.Contains(line, " PROMPT] How should ")
 	}
 }
 
-func TestSecureCredentialModeRejectsNonSecureCacheHelper(t *testing.T) {
-	repository := GitRepository{Root: t.TempDir()}
-	remote := GitRemote{Name: "origin", PushURL: "https://example.com/team/project.git"}
-	reader := bufio.NewReader(strings.NewReader("1\n"))
-	destination := &bytes.Buffer{}
-	output := terminaloutput.New(destination, "git-sync", fixedOutputClock, terminaloutput.ColorModeNever)
-
-	_, err := chooseCredentialMode(context.Background(), credentialGitRunner{helper: "cache"}, repository, remote, reader, output)
-	if strings.Contains(destination.String(), "Selection (required)") || strings.Count(destination.String(), " PROMPT]") != 1 {
-		t.Fatalf("credential menu = %q", destination.String())
-	}
-	if err == nil || !strings.Contains(err.Error(), "no secure Git credential manager") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestPlaintextCredentialModeAcceptsAdvertisedYesShortcut(t *testing.T) {
-	repository := GitRepository{Root: t.TempDir()}
-	remote := GitRemote{Name: "origin", PushURL: "https://example.com/team/project.git"}
-	runner := &recordingGitRunner{}
-	output := terminaloutput.New(&bytes.Buffer{}, "git-sync", fixedOutputClock, terminaloutput.ColorModeNever)
-
-	_, err := chooseCredentialMode(context.Background(), runner, repository, remote, bufio.NewReader(strings.NewReader("2\ny\n")), output)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(runner.calls) != 1 || strings.Join(runner.calls[0], " ") != "config --global credential.https://example.com/team/project.git.helper store" {
-		t.Fatalf("credential configuration calls = %#v", runner.calls)
-	}
-}
-
-func TestGitSyncSelectionMenusUsePromptLevel(t *testing.T) {
+func TestOverleafSyncSelectionMenusUsePromptLevel(t *testing.T) {
 	outputText := &bytes.Buffer{}
-	output := terminaloutput.New(outputText, "git-sync", fixedOutputClock, terminaloutput.ColorModeNever)
+	output := terminaloutput.New(outputText, "overleaf-sync", fixedOutputClock, terminaloutput.ColorModeNever)
 	remotes := []GitRemote{{Name: "origin", FetchURL: "https://example.com/repo"}}
 	if _, err := selectRemote(bufio.NewReader(strings.NewReader("1\n")), output, "Select the source remote", remotes); err != nil {
 		t.Fatal(err)
@@ -270,20 +239,20 @@ func TestGitSyncSelectionMenusUsePromptLevel(t *testing.T) {
 	}
 }
 
-func TestExecuteGitSyncCleanupNeverUsesForceOption(t *testing.T) {
+func TestExecuteOverleafSyncCleanupNeverUsesForceOption(t *testing.T) {
 	runner := &recordingGitRunner{}
-	plan := GitSyncPlan{
+	plan := OverleafSyncPlan{
 		Repository: GitRepository{Root: t.TempDir()},
-		Selection: GitSyncSelection{
+		Selection: OverleafSyncSelection{
 			SourceBranch:      GitBranch{Commit: "source"},
 			DestinationBranch: GitBranch{Commit: "destination"},
 		},
-		Changes: GitSyncChanges{Modified: 1},
+		Changes: OverleafSyncChanges{Modified: 1},
 	}
 
-	_, err := ExecuteGitSync(context.Background(), runner, plan)
+	_, err := ExecuteOverleafSync(context.Background(), runner, plan)
 	if err == nil {
-		t.Fatal("ExecuteGitSync() succeeded, want planned failure")
+		t.Fatal("ExecuteOverleafSync() succeeded, want planned failure")
 	}
 	for _, call := range runner.calls {
 		for _, argument := range call {
@@ -294,7 +263,7 @@ func TestExecuteGitSyncCleanupNeverUsesForceOption(t *testing.T) {
 	}
 }
 
-func newGitSyncRepository(t *testing.T) string {
+func newOverleafSyncRepository(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	repository := filepath.Join(root, "work")
@@ -304,7 +273,7 @@ func newGitSyncRepository(t *testing.T) string {
 	runGit(t, root, "init", "--bare", "--initial-branch=main", backup)
 	runGit(t, root, "init", "--initial-branch=main", repository)
 	runGit(t, repository, "config", "user.name", "Git Sync Test")
-	runGit(t, repository, "config", "user.email", "git-sync@example.invalid")
+	runGit(t, repository, "config", "user.email", "overleaf-sync@example.invalid")
 	if err := os.WriteFile(filepath.Join(repository, "paper.tex"), []byte("destination\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +309,7 @@ func findGitBranch(t *testing.T, branches []GitBranch, name string) GitBranch {
 func fixedOutputClock() time.Time { return time.Date(2026, 1, 2, 9, 32, 23, 0, time.UTC) }
 
 func TestInspectRepositoryReportsDirtyFilesWithoutFailing(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	if err := os.WriteFile(filepath.Join(repository, "untracked.txt"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +326,7 @@ func TestInspectRepositoryReportsDirtyFilesWithoutFailing(t *testing.T) {
 }
 
 func TestInspectRepositoryReportsAheadOfUpstream(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	runGit(t, repository, "push", "-u", "origin", "main")
 	if err := os.WriteFile(filepath.Join(repository, "more.tex"), []byte("more\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -374,7 +343,7 @@ func TestInspectRepositoryReportsAheadOfUpstream(t *testing.T) {
 }
 
 func TestInspectRepositoryAcceptsOneRemote(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	runGit(t, repository, "remote", "remove", "backup")
 	status, err := InspectRepository(context.Background(), ExecGitRunner{}, repository)
 	if err != nil {
@@ -386,7 +355,7 @@ func TestInspectRepositoryAcceptsOneRemote(t *testing.T) {
 }
 
 func TestListSnapshotChangesReportsRenameAsModifiedNewPath(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	before := strings.TrimSpace(runGit(t, repository, "rev-parse", "HEAD"))
 	runGit(t, repository, "mv", "paper.tex", "renamed.tex")
 	runGit(t, repository, "commit", "-m", "rename")
@@ -398,13 +367,13 @@ func TestListSnapshotChangesReportsRenameAsModifiedNewPath(t *testing.T) {
 	if len(changes) != 1 || changes[0] != (GitFileChange{Status: "M", Path: "renamed.tex"}) {
 		t.Fatalf("changes = %#v", changes)
 	}
-	if counts := CountChanges(changes); counts != (GitSyncChanges{Modified: 1}) {
+	if counts := CountChanges(changes); counts != (OverleafSyncChanges{Modified: 1}) {
 		t.Fatalf("counts = %#v", counts)
 	}
 }
 
 func TestDescribeCommitReadsSubjectAuthorAndDate(t *testing.T) {
-	repository := newGitSyncRepository(t)
+	repository := newOverleafSyncRepository(t)
 	commit := strings.TrimSpace(runGit(t, repository, "rev-parse", "HEAD"))
 	summary, err := DescribeCommit(context.Background(), ExecGitRunner{}, repository, commit)
 	if err != nil {

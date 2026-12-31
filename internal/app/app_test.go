@@ -292,7 +292,7 @@ func TestRepositoryCompletionCandidatesMatchEachEnvironment(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-		test.want = strings.Replace(test.want, "create-project-template\n", "create-project-template\ngit-sync\n", 1)
+		test.want = strings.Replace(test.want, "prompts\n", "overleaf-sync\nprompts\n", 1)
 		if test.environment != "windows" {
 			test.want = strings.Replace(test.want, "search\n", "reset-git-history\nsearch\n", 1)
 		}
@@ -486,23 +486,23 @@ func TestFailureStopsBatchAndPrintsSummary(t *testing.T) {
 	}
 }
 
-func TestGitSyncOwnsItsLifecycleOutput(t *testing.T) {
+func TestOverleafSyncOwnsItsLifecycleOutput(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	output := &bytes.Buffer{}
 	executor := &fakeExecutor{responses: map[string][]ProtocolResponse{}, arguments: map[string][]string{}}
 	app := App{
-		Catalog:     testCatalog("git-sync"),
+		Catalog:     testCatalog("overleaf-sync"),
 		Environment: "linux-native",
 		UI:          &fakeUI{},
 		Executor:    executor,
 		Output:      output,
 	}
 
-	if err := app.Execute([]string{"git-sync"}); err != nil {
+	if err := app.Execute([]string{"overleaf-sync"}); err != nil {
 		t.Fatal(err)
 	}
 	if output.Len() != 0 {
-		t.Fatalf("app appended output after git-sync lifecycle: %q", output.String())
+		t.Fatalf("app appended output after overleaf-sync lifecycle: %q", output.String())
 	}
 }
 

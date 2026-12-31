@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"bytes"
@@ -114,11 +114,11 @@ func runGUIForTest(t *testing.T, work string, open func(string) error) (string, 
 	var output bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	err := RunGitSyncGUI(ctx, ExecGitRunner{}, work, "linux-native", &output, open)
+	err := RunOverleafSyncGUI(ctx, ExecGitRunner{}, work, "linux-native", &output, open)
 	return output.String(), err
 }
 
-func TestRunGitSyncGUIClosedWithoutSyncing(t *testing.T) {
+func TestRunOverleafSyncGUIClosedWithoutSyncing(t *testing.T) {
 	work, _, _ := newOverleafSessionRepository(t)
 	open := browserScript(t, func(browser *scriptedBrowser) {
 		browser.get("")
@@ -128,8 +128,8 @@ func TestRunGitSyncGUIClosedWithoutSyncing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertGitSyncOutputContract(t, output)
-	for _, want := range []string{"Checking the repository and configured remotes...", "Opening git-sync in your browser: http://127.0.0.1:", "Press Ctrl+C to stop.", "Closed without synchronizing."} {
+	assertOverleafSyncOutputContract(t, output)
+	for _, want := range []string{"Checking the repository and configured remotes...", "Opening overleaf-sync in your browser: http://127.0.0.1:", "Press Ctrl+C to stop.", "Closed without synchronizing."} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("output missing %q: %s", want, output)
 		}
@@ -139,7 +139,7 @@ func TestRunGitSyncGUIClosedWithoutSyncing(t *testing.T) {
 	}
 }
 
-func TestRunGitSyncGUIWritesOneSuccessAfterSync(t *testing.T) {
+func TestRunOverleafSyncGUIWritesOneSuccessAfterSync(t *testing.T) {
 	work, overleafBare, _ := newOverleafSessionRepository(t)
 	pushCommitTo(t, overleafBare, "master", "a.tex", "a\n")
 	open := browserScript(t, func(browser *scriptedBrowser) {
@@ -156,37 +156,26 @@ func TestRunGitSyncGUIWritesOneSuccessAfterSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertGitSyncOutputContract(t, output)
+	assertOverleafSyncOutputContract(t, output)
 	if strings.Count(output, " SUCCESS]") != 1 || !strings.Contains(output, "Synchronized 1 time(s); last commit ") {
 		t.Fatalf("output = %s", output)
 	}
 }
 
-func TestRunGitSyncGUIWarnsWhenBrowserFails(t *testing.T) {
-	work := newGitSyncRepository(t)
+func TestRunOverleafSyncGUIWarnsWhenBrowserFails(t *testing.T) {
+	work := newOverleafSyncRepository(t)
 	var output bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err := RunGitSyncGUI(ctx, ExecGitRunner{}, work, "linux-native", &output, func(string) error {
+	err := RunOverleafSyncGUI(ctx, ExecGitRunner{}, work, "linux-native", &output, func(string) error {
 		cancel()
 		return errors.New("no browser")
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertGitSyncOutputContract(t, output.String())
+	assertOverleafSyncOutputContract(t, output.String())
 	if !strings.Contains(output.String(), " WARN] Could not open a browser; open the address above by hand.") {
 		t.Fatalf("output = %s", output.String())
-	}
-}
-
-func TestRunGitSyncGUIFailsOutsideARepository(t *testing.T) {
-	var output bytes.Buffer
-	err := RunGitSyncGUI(context.Background(), ExecGitRunner{}, t.TempDir(), "linux-native", &output, func(string) error {
-		t.Fatal("browser must not open without a repository")
-		return nil
-	})
-	if err == nil || !strings.Contains(err.Error(), "no Git working tree was found") {
-		t.Fatalf("err = %v", err)
 	}
 }

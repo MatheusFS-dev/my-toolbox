@@ -1,8 +1,7 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -20,15 +19,6 @@ type SessionCredential struct {
 	Token    string
 }
 
-// RememberMode selects where a token is kept after a sign-in.
-type RememberMode string
-
-const (
-	RememberSecure    RememberMode = "secure"
-	RememberPlaintext RememberMode = "plaintext"
-	RememberSession   RememberMode = "session"
-)
-
 // AuthRequiredError reports a remote that needs a token.
 type AuthRequiredError struct {
 	Remote string
@@ -44,7 +34,7 @@ func (err *AuthRequiredError) Error() string {
 	return fmt.Sprintf("%s needs a Git authentication token.", err.Remote)
 }
 
-const credentialHelper = `!f() { test "$1" = get || exit 0; printf 'username=%s\npassword=%s\n' "$TB_GIT_SYNC_USERNAME" "$TB_GIT_SYNC_TOKEN"; }; f`
+const credentialHelper = `!f() { test "$1" = get || exit 0; printf 'username=%s\npassword=%s\n' "$TB_OVERLEAF_SYNC_USERNAME" "$TB_OVERLEAF_SYNC_TOKEN"; }; f`
 
 // CredentialEnvironment builds the Git process environment for one remote.
 //
@@ -77,8 +67,8 @@ func CredentialEnvironment(remoteURL string, credential SessionCredential) []str
 		"GIT_CONFIG_COUNT=2",
 		"GIT_CONFIG_KEY_0="+key, "GIT_CONFIG_VALUE_0=",
 		"GIT_CONFIG_KEY_1="+key, "GIT_CONFIG_VALUE_1="+credentialHelper,
-		"TB_GIT_SYNC_USERNAME="+username,
-		"TB_GIT_SYNC_TOKEN="+credential.Token,
+		"TB_OVERLEAF_SYNC_USERNAME="+username,
+		"TB_OVERLEAF_SYNC_TOKEN="+credential.Token,
 	)
 }
 
@@ -99,48 +89,4 @@ func IsAuthenticationFailure(output string) bool {
 		}
 	}
 	return false
-}
-
-// RememberCredential stores a signed-in token according to the chosen mode.
-//
-// Args:
-//   - ctx: Cancellation context.
-//   - runner: Git process boundary with standard input.
-//   - root: Repository root.
-//   - remote: Remote the token belongs to.
-//   - credential: Username and token.
-//   - mode: Secure manager, plaintext store, or session only.
-//
-// Returns:
-//   - error: Missing secure helper or Git failure. The token is never in the message.
-func RememberCredential(ctx context.Context, runner InputGitRunner, root string, remote GitRemote, credential SessionCredential, mode RememberMode) error {
-	if mode == RememberSession || mode == "" {
-		return nil
-	}
-	parsed, err := url.Parse(remote.PushURL)
-	if err != nil || parsed.Host == "" {
-		return fmt.Errorf("remote %s has no web address to store credentials for", remote.Name)
-	}
-	switch mode {
-	case RememberSecure:
-		helper, helperErr := runner.Run(ctx, root, nil, "config", "--get", "credential.helper")
-		if helperErr != nil || !secureCredentialHelper(helper) {
-			return errors.New("no secure Git credential manager is configured; configure Git Credential Manager or libsecret, then rerun")
-		}
-	case RememberPlaintext:
-		if _, configErr := runner.Run(ctx, root, nil, "config", "--global", "credential."+remote.PushURL+".helper", "store"); configErr != nil {
-			return fmt.Errorf("configure plaintext credential storage: %w", configErr)
-		}
-	default:
-		return fmt.Errorf("unknown credential mode %q", mode)
-	}
-	username := credential.Username
-	if username == "" {
-		username = "git"
-	}
-	input := "protocol=" + parsed.Scheme + "\nhost=" + parsed.Host + "\nusername=" + username + "\npassword=" + credential.Token + "\n\n"
-	if _, approveErr := runner.RunInput(ctx, root, nil, input, "credential", "approve"); approveErr != nil {
-		return fmt.Errorf("save credential: %s", strings.ReplaceAll(approveErr.Error(), credential.Token, "***"))
-	}
-	return nil
 }

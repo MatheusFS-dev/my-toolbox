@@ -1,4 +1,4 @@
-package gitsync
+package overleafsync
 
 import (
 	"context"
