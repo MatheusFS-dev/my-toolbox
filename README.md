@@ -369,7 +369,7 @@ The command catalog is defined in `assets/payload/commands.json`. The descriptio
 
   Run `tb overleaf-sync`. The tool opens a dark-mode page in your default browser, served only on `127.0.0.1` behind a random address key. Click **Done** or press Ctrl+C to stop the server.
 
-  **Import a project.** Outside a repository the page asks for the Overleaf Git link (**Menu**, then **Git**, in the project), a folder (required, and it must be new or empty), and a Git authentication token from **Account Settings**. The project is cloned with a remote named `overleaf`, and LaTeX build files are excluded in `.git/info/exclude`.
+  **Import a project.** Click **Import from Overleaf** at the top of the page. Paste the `git clone` command or link that Overleaf shows under **Git**, or the address of the project page. Choose a location with **Browse…**, name the new folder, and enter a Git authentication token from **Account Settings**, or leave it empty to use the saved one. If the folder already exists, it must be empty. The project is cloned with a remote named `overleaf`, and LaTeX build files are excluded in `.git/info/exclude`.
 
   **Folder and Overleaf.** When Overleaf is the only remote, the page lists what changed in the folder and on Overleaf. **Bring from Overleaf** and **Send to Overleaf** commit pending files first and merge both sides. If both sides changed the same passage, nothing is sent: resolve the listed files and sync again.
 

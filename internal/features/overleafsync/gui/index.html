@@ -86,6 +86,11 @@
   .adv .grp { display: flex; flex-direction: column; gap: 6px; }
   .adv .grp .row2 { display: flex; gap: 8px; }
   .adv select { flex: 1; }
+  .browser { border: 1px solid var(--line); border-radius: 9px; padding: 12px; margin-top: 10px; }
+  .browser .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .browser .folders { max-height: 260px; overflow: auto; }
+  .folder { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: none; border-top: 1px solid var(--line); padding: 8px 6px; cursor: pointer; }
+  .folder:hover { background: var(--raised); }
   .stack { display: flex; flex-direction: column; gap: 16px; }
   .err-text { color: var(--red); font-size: 12.5px; margin-top: 8px; }
   .gone { text-align: center; padding: 60px 0; color: var(--muted); }
@@ -96,11 +101,16 @@
 <script>
 "use strict";
 
+function emptyImport() { return { link: "", location: "", name: "", token: "" }; }
+
 const app = {
   state: null, preview: null, direction: null, busy: "", error: "", notice: "",
   repoBranch: "", overleafBranch: "", message: "", advanced: false, localMessage: "",
   custom: { sourceRemote: "", sourceBranch: "", destinationRemote: "", destinationBranch: "" },
   stopped: false, success: "",
+  view: "main", browser: null,
+  // Typed text lives here because every render rebuilds the inputs.
+  forms: { connect: { link: "", name: "overleaf" }, import: emptyImport(), tokens: {} },
 };
 
 function h(tag, props, ...kids) {
@@ -117,6 +127,12 @@ function h(tag, props, ...kids) {
     el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   }
   return el;
+}
+
+// field builds an input that keeps its text in store[key] across renders.
+function field(store, key, props, changed) {
+  return h("input", { type: "text", spellcheck: "false", ...props, value: store[key] || "",
+    oninput: (event) => { store[key] = event.target.value; if (changed) changed(); } });
 }
 
 async function readJSON(response) {
@@ -256,9 +272,11 @@ function sync() {
   });
 }
 
-function connect(nameInput, linkInput) {
+function connect() {
+  const form = app.forms.connect;
   work("Adding the remote and fetching it…", async () => {
-    app.state = await post("api/connect", { name: nameInput.value.trim(), link: linkInput.value.trim() });
+    app.state = await post("api/connect", { name: form.name.trim(), link: form.link.trim() });
+    app.forms.connect = { link: "", name: "overleaf" };
     app.notice = app.state.notice || "";
     applyDefaults();
     app.preview = null;
@@ -266,27 +284,58 @@ function connect(nameInput, linkInput) {
   });
 }
 
-function signIn(remote, tokenInput) {
-  const token = tokenInput.value;
-  tokenInput.value = "";
+function signIn(remote) {
+  const token = app.forms.tokens[remote] || "";
   work("Signing in to " + remote + "…", async () => {
-    app.state = await post("api/signin", { remote: remote, username: "git", token: token, });
+    app.state = await post("api/signin", { remote: remote, username: "git", token: token });
+    delete app.forms.tokens[remote];
     applyDefaults();
     app.preview = null;
     await autoPreview();
   });
 }
 
-function importProject(linkInput, pathInput, tokenInput) {
-  const token = tokenInput.value;
-  tokenInput.value = "";
+function show(view) {
+  app.view = view; app.error = ""; app.success = ""; app.notice = ""; app.browser = null;
+  if (view === "import" && !app.forms.import.location) app.forms.import.location = app.state.importLocation || "";
+  render();
+}
+
+function joinPath(folder, name) { return /[\\/]$/.test(folder) ? folder + name : folder + (folder.includes("\\") ? "\\" : "/") + name; }
+
+// Windows Explorer copies paths with quotes around them.
+function importLocation() { return app.forms.import.location.trim().replace(/^["']+|["']+$/g, ""); }
+
+function importTarget() {
+  const location = importLocation(), name = app.forms.import.name.trim();
+  return location && name ? joinPath(location, name) : "";
+}
+
+function importProject() {
+  const form = app.forms.import, token = form.token.trim();
   work("Importing the project…", async () => {
-    app.state = await post("api/import", { link: linkInput.value.trim(), path: pathInput.value.trim(), token: token });
+    if (!importLocation()) throw new Error("Choose the location for the project folder.");
+    if (!form.name.trim()) throw new Error("Enter a name for the project folder.");
+    app.state = await post("api/import", { link: form.link.trim(), path: importTarget(), token: token });
+    app.forms.import = emptyImport();
+    app.view = "main";
+    app.browser = null;
     app.notice = app.state.notice || "";
     app.preview = null;
     app.direction = null;
     app.localMessage = "";
   });
+}
+
+function openFolder(path) {
+  work("Opening the folder…", async () => { app.browser = await post("api/folders", { path: path }); });
+}
+
+function useFolder() {
+  app.forms.import.location = app.browser.path;
+  app.browser = null;
+  app.error = "";
+  render();
 }
 
 function syncLocal(direction) {
@@ -338,6 +387,7 @@ function header() {
     h("div", {}, h("div", { class: "title" }, "overleaf-sync"), h("div", { class: "path" }, state ? state.displayRoot : "")),
     h("div", { class: "spacer" }),
     chips,
+    h("button", { class: "btn", disabled: !!app.busy || app.stopped || !state || app.view === "import", onclick: () => show("import") }, "Import from Overleaf"),
     h("button", { class: "btn", disabled: !!app.busy || app.stopped, onclick: refresh }, "↻ Refresh"),
     h("button", { class: "btn", disabled: app.stopped, onclick: done }, "Done"));
 }
@@ -373,7 +423,7 @@ function sideBody(remote, selected, side) {
 }
 
 function signInCard(remoteName) {
-  const tokenInput = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste the token here" });
+  const tokenInput = field(app.forms.tokens, remoteName, { type: "password", autocomplete: "off", placeholder: "Paste the token here" });
   return h("div", { class: "card" },
     h("h3", {}, "Sign in"),
     h("div", { class: "name" }, "Overleaf token for " + remoteName),
@@ -382,13 +432,13 @@ function signInCard(remoteName) {
       h("li", {}, h("div", {}, "Under ", h("b", {}, "Git integration"), ", generate a token and copy it."))),
     h("div", { class: "bottom" }, h("label", { class: "field" }, "Username", h("input", { type: "text", value: "git", disabled: true }))),
     h("div", { class: "bottom" }, h("label", { class: "field" }, "Token", tokenInput)),
-    h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: () => signIn(remoteName, tokenInput) }, "Sign in")),
+    h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: () => signIn(remoteName) }, "Sign in")),
     h("div", { class: "fine" }, "The token is saved automatically and reused. It is never shown, logged, or put in a command line."));
 }
 
 function setupView() {
-  const linkInput = h("input", { type: "text", placeholder: "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", spellcheck: "false" });
-  const nameInput = h("input", { type: "text", value: "overleaf", spellcheck: "false" });
+  const linkInput = field(app.forms.connect, "link", { placeholder: "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd" });
+  const nameInput = field(app.forms.connect, "name");
   return [
     banner("warn", h("span", {}, "No Overleaf remote was found in this repository. Connect one to start syncing.")),
     h("div", { class: "two" },
@@ -398,12 +448,12 @@ function setupView() {
         h("ol", { class: "steps" },
           h("li", {}, h("div", {}, "Open the project on ", h("b", {}, "overleaf.com"), ".")),
           h("li", {}, h("div", {}, "Open ", h("b", {}, "Menu"), " (top left) and choose ", h("b", {}, "Git"), ".")),
-          h("li", {}, h("div", {}, "Copy the link. It looks like ", h("code", {}, "https://git.overleaf.com/<project-id>"), ".")),
+          h("li", {}, h("div", {}, "Copy the command or the link. It looks like ", h("code", {}, "git clone https://git@git.overleaf.com/<project-id>"), ".")),
           h("li", {}, h("div", {}, "Paste it below and click ", h("b", {}, "Connect"), ". overleaf-sync adds it as a remote and fetches it."))),
         h("div", { class: "bottom" },
           h("label", { class: "field" }, "Overleaf Git link", linkInput),
           h("label", { class: "field", style: "flex:0 0 130px" }, "Remote name", nameInput)),
-        h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: () => connect(nameInput, linkInput) }, "Connect")),
+        h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: connect }, "Connect")),
         h("div", { class: "fine" }, "Git access to Overleaf may require a paid Overleaf plan.")),
       h("div", { class: "card" },
         h("h3", {}, "Sign in"),
@@ -505,18 +555,49 @@ function missingRepositoryView() {
   ];
 }
 
-function importCard(open) {
-  const linkInput = h("input", { type: "text", placeholder: "https://git.overleaf.com/<project-id>", spellcheck: "false" });
-  const pathInput = h("input", { type: "text", placeholder: "Folder for the project", spellcheck: "false" });
-  const tokenInput = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Leave empty to use the saved token" });
-  const card = h("div", { class: "card" },
+function noRepositoryView() {
+  return [h("div", { class: "card" },
+    h("div", { class: "name" }, "This folder is not a Git repository"),
+    h("div", { class: "fine" }, "Open overleaf-sync inside a repository to sync it, or use ", h("b", {}, "Import from Overleaf"), " above to download a project."))];
+}
+
+function folderBrowser() {
+  const listing = app.browser;
+  const go = (label, path) => h("button", { class: "btn", disabled: !!app.busy, onclick: () => openFolder(path) }, label);
+  return h("div", { class: "browser" },
+    h("div", { class: "path" }, listing.path),
+    h("div", { class: "tools" },
+      listing.parent ? go("↑ Up", listing.parent) : null,
+      listing.roots.length > 1 ? listing.roots.map((root) => go(root, root)) : null,
+      h("div", { class: "spacer" }),
+      h("button", { class: "btn", onclick: () => { app.browser = null; render(); } }, "Cancel"),
+      h("button", { class: "btn primary", disabled: !!app.busy, onclick: useFolder }, "Use this folder")),
+    listing.folders.length === 0 ? h("div", { class: "fine" }, "No folders here.")
+      : h("div", { class: "folders" }, listing.folders.map((name) =>
+          h("button", { class: "folder", disabled: !!app.busy, onclick: () => openFolder(joinPath(listing.path, name)) }, name))));
+}
+
+function importView() {
+  const form = app.forms.import;
+  const target = h("div", { class: "fine" });
+  const describe = () => { target.textContent = importTarget() ? "The project will be created in " + importTarget() : "The project gets its own new folder inside the location."; };
+  describe();
+  return [h("div", { class: "card" },
     h("div", { class: "name" }, "Import from Overleaf"),
-    h("div", { class: "bottom" }, h("label", { class: "field" }, "Overleaf Git link", linkInput)),
-    h("div", { class: "bottom" }, h("label", { class: "field" }, "Folder (required)", pathInput)),
-    h("div", { class: "bottom" }, h("label", { class: "field" }, "Git authentication token", tokenInput)),
-    h("div", { class: "bottom" }, h("button", { class: "btn primary", disabled: !!app.busy, onclick: () => importProject(linkInput, pathInput, tokenInput) }, "Import")),
-    h("div", { class: "fine" }, "Create the token on Overleaf under Account Settings. It is saved automatically."));
-  return open ? card : h("details", {}, h("summary", {}, "Import another project from Overleaf"), card);
+    h("div", { class: "bottom" }, h("label", { class: "field" }, "Overleaf link or git clone command (required)",
+      field(form, "link", { placeholder: "git clone https://git@git.overleaf.com/<project-id>" }))),
+    h("div", { class: "bottom" },
+      h("label", { class: "field" }, "Location (required)", field(form, "location", {}, describe)),
+      h("button", { class: "btn", disabled: !!app.busy, onclick: () => openFolder(form.location.trim()) }, "Browse…")),
+    app.browser ? folderBrowser() : null,
+    h("div", { class: "bottom" }, h("label", { class: "field" }, "New folder name (required)", field(form, "name", { placeholder: "my-paper" }, describe))),
+    target,
+    h("div", { class: "bottom" }, h("label", { class: "field" }, "Git authentication token",
+      field(form, "token", { type: "password", autocomplete: "off", placeholder: "Leave empty to use the saved token" }))),
+    h("div", { class: "bottom" },
+      h("button", { class: "btn primary", disabled: !!app.busy, onclick: importProject }, "Import"),
+      h("button", { class: "btn", disabled: !!app.busy, onclick: () => show("main") }, "Back")),
+    h("div", { class: "fine" }, "Create the token on Overleaf under Account Settings. It is saved automatically."))];
 }
 
 function fileList(title, files) {
@@ -566,7 +647,8 @@ function view() {
   if (app.success) parts.push(banner("", h("span", {}, "✓"), h("span", {}, app.success)));
   if (app.notice) parts.push(banner("", h("span", {}, "ℹ"), h("span", {}, app.notice)));
   if (!app.state) return parts.length ? parts : [banner("", h("span", { class: "spin" }), h("span", {}, "Checking the repository and fetching remotes…"))];
-  if (app.state.noRepository) parts.push(importCard(true));
+  if (app.view === "import") return [...parts, ...importView()];
+  if (app.state.noRepository) parts.push(...noRepositoryView());
   else if (app.state.setup) parts.push(...setupView());
   else if (app.state.local) {
     const overleaf = app.state.remotes.find((remote) => remote.name === app.state.local.overleafRemote);
@@ -575,7 +657,6 @@ function view() {
   }
   else if (app.state.repositoryMissing) parts.push(...missingRepositoryView());
   else if (app.state.pair) parts.push(...connectedView());
-  if (!app.state.noRepository) parts.push(importCard(false));
   parts.push(tokensCard());
   return parts;
 }

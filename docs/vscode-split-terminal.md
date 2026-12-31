@@ -135,8 +135,21 @@ reload of VS Code. If the helper does not report ready within ten seconds, the
 extension shows an error and the windows stay placed. Set `terminalBeside.smart`
 to `false` to place the windows once.
 
-The binding is limited to Windows with `"when": "isWindows"`. The installer warns
-about conflicting Ctrl+Alt+S user bindings in the default and named profiles
+**Shift+Alt+S** runs the same command. On layouts such as US-International,
+Ctrl+Alt+S is AltGr+S and types `ß`, so VS Code never receives it as a shortcut.
+When the installer finds such a layout, it also installs an AutoHotkey v2 script to
+`%APPDATA%\my-toolbox` and starts it at sign-in. While VS Code is focused, the script
+turns Ctrl + left Alt + S into Shift+Alt+S. The right AltGr key still types `ß`.
+Without AutoHotkey v2 the installer prints a warning, and Shift+Alt+S still works.
+To remove the script, right-click its tray icon and choose **Uninstall this shortcut**.
+
+Windows 11 draws translucent borders and rounded corners, which let the background
+show between two windows that touch. The helper overlaps the frames by the border
+width and squares the corners. They become round again when the smart pairing ends.
+With `terminalBeside.smart` off, they stay square until the window closes.
+
+The bindings are limited to Windows with `"when": "isWindows"`. The installer warns
+about conflicting Ctrl+Alt+S or Shift+Alt+S user bindings in the default and named profiles
 under `%APPDATA%\Code\User` and never edits them.
 
 To remove the extension:

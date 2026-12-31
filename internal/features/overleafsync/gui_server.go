@@ -145,6 +145,13 @@ func (server *GUIServer) Handler(host string) http.Handler {
 			}
 			state, err := server.session.Import(request.Context(), body.Link, body.Path, SessionCredential{Token: body.Token})
 			respond(writer, state, err, body.Token)
+		case "POST api/folders":
+			var body struct{ Path string }
+			if !decode(writer, request, &body) {
+				return
+			}
+			listing, err := server.session.Folders(body.Path)
+			respond(writer, listing, err, "")
 		case "POST api/local":
 			var body LocalRequest
 			if !decode(writer, request, &body) {

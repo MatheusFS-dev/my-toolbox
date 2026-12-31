@@ -16,10 +16,24 @@ func TestNormalizeOverleafLink(t *testing.T) {
 	}{
 		{"trims and drops slash", " https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd/ ", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
 		{"project page", "https://www.overleaf.com/project/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", true, ""},
-		{"token in link", "https://git:tok@git.overleaf.com/abc", "", false, "The link must not contain a username or token."},
-		{"http", "http://git.overleaf.com/abc", "", false, "Enter the Overleaf Git link, like https://git.overleaf.com/<project-id>."},
-		{"other host", "https://github.com/u/r", "", false, "Enter the Overleaf Git link, like https://git.overleaf.com/<project-id>."},
-		{"empty", "", "", false, "Enter the Overleaf Git link, like https://git.overleaf.com/<project-id>."},
+		{"token in link", "https://git:tok@git.overleaf.com/abc", "", false, "The link must not contain a token. Paste the token in its own field."},
+		{"http", "http://git.overleaf.com/abc", "", false, "Enter the Overleaf Git link or the project address, like https://git.overleaf.com/<project-id>."},
+		{"other host", "https://github.com/u/r", "", false, "Enter the Overleaf Git link or the project address, like https://git.overleaf.com/<project-id>."},
+		{"clone command", "git clone https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
+		{"clone command with user and folder", "git clone https://git@git.overleaf.com/64f1c2a9b7e3d10012ab34cd my-paper", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
+		{"clone command with option", "git clone --quiet https://git@git.overleaf.com/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
+		{"git user", "https://git@git.overleaf.com/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
+		{"quoted", "\"https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd\"", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
+		{"no scheme", "git.overleaf.com/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", false, ""},
+		{"project page without scheme", "www.overleaf.com/project/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", true, ""},
+		{"language host", "https://pt.overleaf.com/project/64f1c2a9b7e3d10012ab34cd", "https://git.overleaf.com/64f1c2a9b7e3d10012ab34cd", true, ""},
+		{"token in clone command", "git clone https://git:tok@git.overleaf.com/abc", "", false, "The link must not contain a token. Paste the token in its own field."},
+		{"token as user", "https://olp_tok@git.overleaf.com/abc", "", false, "The link must not contain a token. Paste the token in its own field."},
+		{"read-only share link", "https://www.overleaf.com/read/abcdefghjkmn", "", false, "Share links do not work with Git. Open the project and copy its address or its Git link."},
+		{"edit share link", "https://www.overleaf.com/1234567890abcdefghjkmn", "", false, "Share links do not work with Git. Open the project and copy its address or its Git link."},
+		{"lookalike host", "https://overleaf.com.evil.test/project/abc", "", false, "Enter the Overleaf Git link or the project address, like https://git.overleaf.com/<project-id>."},
+		{"bare clone command", "git clone", "", false, "Enter the Overleaf Git link or the project address, like https://git.overleaf.com/<project-id>."},
+		{"empty", "", "", false, "Enter the Overleaf Git link or the project address, like https://git.overleaf.com/<project-id>."},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

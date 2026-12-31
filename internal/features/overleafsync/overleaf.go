@@ -14,6 +14,7 @@ const overleafGitHost = "git.overleaf.com"
 
 var (
 	overleafProjectPattern = regexp.MustCompile(`^[A-Za-z0-9]+$`)
+	overleafSharePattern   = regexp.MustCompile(`^[0-9]+[a-z]+$`)
 	remoteNamePattern      = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._-]*$`)
 )
 
@@ -42,7 +43,31 @@ func OverleafProjectPage(projectID string) string {
 	return "https://www.overleaf.com/project/" + projectID
 }
 
-// NormalizeOverleafLink validates a pasted link and converts project page addresses.
+// pastedAddress strips quotes and a surrounding git clone command from pasted
+// text and adds the https scheme when none was typed.
+func pastedAddress(raw string) string {
+	fields := strings.Fields(raw)
+	if len(fields) >= 2 && fields[0] == "git" && fields[1] == "clone" {
+		fields = fields[2:]
+		for len(fields) > 0 && strings.HasPrefix(fields[0], "-") {
+			fields = fields[1:]
+		}
+		if len(fields) > 1 {
+			// The rest is the folder argument of the command.
+			fields = fields[:1]
+		}
+	}
+	address := strings.Trim(strings.Join(fields, " "), `"'`)
+	if address != "" && !strings.Contains(address, "://") {
+		address = "https://" + address
+	}
+	return address
+}
+
+// NormalizeOverleafLink validates pasted text and converts it to a Git link.
+//
+// It accepts the git clone command and the link shown by Overleaf, with or
+// without the git user name, and project page addresses.
 //
 // Args:
 //   - raw: Text pasted by the user.
@@ -52,21 +77,33 @@ func OverleafProjectPage(projectID string) string {
 //   - bool: True when a project page address was converted.
 //   - error: Message safe to show to the user.
 func NormalizeOverleafLink(raw string) (string, bool, error) {
-	invalid := errors.New("Enter the Overleaf Git link, like https://git.overleaf.com/<project-id>.")
-	parsed, err := url.Parse(strings.TrimSpace(raw))
+	invalid := errors.New("Enter the Overleaf Git link or the project address, like https://git.overleaf.com/<project-id>.")
+	parsed, err := url.Parse(pastedAddress(raw))
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
 		return "", false, invalid
 	}
 	if parsed.User != nil {
-		return "", false, errors.New("The link must not contain a username or token.")
+		// Overleaf shows https://git@git.overleaf.com/<id>, where git is only the user name.
+		if _, hasPassword := parsed.User.Password(); hasPassword || parsed.User.Username() != "git" {
+			return "", false, errors.New("The link must not contain a token. Paste the token in its own field.")
+		}
 	}
 	host := strings.ToLower(parsed.Hostname())
 	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if host == overleafGitHost {
+		if len(segments) == 1 && overleafProjectPattern.MatchString(segments[0]) {
+			return "https://" + overleafGitHost + "/" + segments[0], false, nil
+		}
+		return "", false, invalid
+	}
+	if host != "overleaf.com" && !strings.HasSuffix(host, ".overleaf.com") {
+		return "", false, invalid
+	}
 	switch {
-	case host == overleafGitHost && len(segments) == 1 && overleafProjectPattern.MatchString(segments[0]):
-		return "https://" + overleafGitHost + "/" + segments[0], false, nil
-	case (host == "www.overleaf.com" || host == "overleaf.com") && len(segments) == 2 && segments[0] == "project" && overleafProjectPattern.MatchString(segments[1]):
+	case len(segments) == 2 && segments[0] == "project" && overleafProjectPattern.MatchString(segments[1]):
 		return "https://" + overleafGitHost + "/" + segments[1], true, nil
+	case len(segments) == 2 && segments[0] == "read", len(segments) == 1 && overleafSharePattern.MatchString(segments[0]):
+		return "", false, errors.New("Share links do not work with Git. Open the project and copy its address or its Git link.")
 	}
 	return "", false, invalid
 }

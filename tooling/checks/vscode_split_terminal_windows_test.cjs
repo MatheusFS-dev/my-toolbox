@@ -22,9 +22,9 @@ function load() {
   return sandbox.module.exports
 }
 
-test('manifest binds Ctrl+Alt+S on Windows only', () => {
+test('manifest binds Ctrl+Alt+S and Shift+Alt+S on Windows only', () => {
   const manifest = JSON.parse(embedded('package.json'))
-  assert.deepEqual(manifest.contributes.keybindings, [{ command: 'terminalBeside.openTerminal', key: 'ctrl+alt+s', when: 'isWindows' }])
+  assert.deepEqual(manifest.contributes.keybindings, ['ctrl+alt+s', 'shift+alt+s'].map(key => ({ command: 'terminalBeside.openTerminal', key, when: 'isWindows' })))
   assert.equal(manifest.name, 'terminal-beside')
   assert.equal(manifest.publisher, 'MatheusFS-dev')
   assert.equal(manifest.author, 'MatheusFS-dev')
@@ -110,8 +110,7 @@ test('passes left choice to placement helper', async () => {
   await fixture.command()
   assert.equal(JSON.stringify(fixture.calls[1][1].slice(-4)), JSON.stringify(['-Side', 'Left', '-Percent', '40']))
   const helper = embedded('split.ps1')
-  assert.match(helper, /\$TerminalX = if \(\$Side -eq 'Left'\) \{ \$X \}/)
-  assert.match(helper, /\$CodeX = if \(\$Side -eq 'Left'\) \{ \$X \+ \$TerminalWidth \}/)
+  assert.match(helper, /\[TbWin\]::Tile\(\$X, \$Width, \$TerminalWidth, \(\$Side -eq 'Left'\)/)
 })
 
 test('probes focus, launches Windows Terminal safely and places both windows', async () => {
@@ -170,15 +169,15 @@ function csharpOf(scriptText) {
 }
 
 // Compiles the embedded C# once and prints one line per call: "x,y,w,h", "null", "True" or "False".
-function evaluate(calls) {
+function evaluate(calls, helper = 'pair.ps1', type = 'TbGeometry') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tb-geometry-'))
   try {
     const file = path.join(dir, 'geometry.cs')
-    fs.writeFileSync(file, csharpOf(embedded('pair.ps1')))
+    fs.writeFileSync(file, csharpOf(embedded(helper)))
     const frame = rect => '[int[]](' + rect.join(',') + ')'
     const lines = calls.map(call => {
       const args = call.args.map(arg => Array.isArray(arg) ? frame(arg) : String(arg)).join(', ')
-      return '$r = [TbGeometry]::' + call.fn + '(' + args + '); if ($null -eq $r) { "null" } elseif ($r -is [bool]) { [string]$r } else { $r -join "," }'
+      return '$r = [' + type + ']::' + call.fn + '(' + args + '); if ($null -eq $r) { "null" } elseif ($r -is [bool]) { [string]$r } else { $r -join "," }'
     })
     const script = ["Add-Type -Path '" + file + "'", ...lines].join('\n')
     const out = childProcess.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' })
@@ -192,27 +191,58 @@ test('geometry follows resize and adjacency like Linux', { skip: process.platfor
   const codeRect = [0, 0, 1280, 1080]
   const terminalRect = [1280, 0, 640, 1080]
   const lines = evaluate([
-    { fn: 'FollowResize', args: [[1000, 0, 920, 1080], codeRect, 100] },
-    { fn: 'FollowResize', args: [[0, 0, 1500, 1080], terminalRect, 100] },
-    { fn: 'FollowResize', args: [[100, 0, 1180, 1080], terminalRect, 100] },
-    { fn: 'FollowResize', args: [[0, 0, 1280, 900], terminalRect, 100] },
-    { fn: 'FollowResize', args: [[0, 0, 1850, 1080], terminalRect, 100] },
-    { fn: 'IsAdjacent', args: [codeRect, [1281, 0, 639, 1080], 2] },
-    { fn: 'IsAdjacent', args: [codeRect, [1290, 0, 630, 1080], 2] },
-    { fn: 'IsAdjacent', args: [[0, 0, 1280, 500], [1280, 600, 640, 400], 2] },
+    { fn: 'FollowResize', args: [[1000, 0, 920, 1080], codeRect, 0, 100] },
+    { fn: 'FollowResize', args: [[0, 0, 1500, 1080], terminalRect, 0, 100] },
+    { fn: 'FollowResize', args: [[100, 0, 1180, 1080], terminalRect, 0, 100] },
+    { fn: 'FollowResize', args: [[0, 0, 1280, 900], terminalRect, 0, 100] },
+    { fn: 'FollowResize', args: [[0, 0, 1850, 1080], terminalRect, 0, 100] },
+    { fn: 'IsAdjacent', args: [codeRect, [1281, 0, 639, 1080], 0, 2] },
+    { fn: 'IsAdjacent', args: [codeRect, [1290, 0, 630, 1080], 0, 2] },
+    { fn: 'IsAdjacent', args: [[0, 0, 1280, 500], [1280, 600, 640, 400], 0, 2] },
     { fn: 'SameFrame', args: [[0, 0, 10, 10], [1, 1, 11, 9], 1] },
-    { fn: 'SameFrame', args: [[0, 0, 10, 10], [2, 0, 10, 10], 1] }
+    { fn: 'SameFrame', args: [[0, 0, 10, 10], [2, 0, 10, 10], 1] },
+    { fn: 'FollowResize', args: [[0, 0, 1000, 1080], [1275, 0, 645, 1080], 5, 100] },
+    { fn: 'FollowResize', args: [[1000, 0, 920, 1080], [0, 0, 1280, 1080], 5, 100] },
+    { fn: 'IsAdjacent', args: [codeRect, [1275, 0, 645, 1080], 5, 2] },
+    { fn: 'IsAdjacent', args: [codeRect, [1290, 0, 630, 1080], 5, 2] }
   ])
-  assert.deepEqual(lines, ['0,0,1000,1080', '1500,0,420,1080', '1280,0,640,1080', '1280,0,640,900', 'null', 'True', 'False', 'False', 'True', 'False'])
+  assert.deepEqual(lines, ['0,0,1000,1080', '1500,0,420,1080', '1280,0,640,1080', '1280,0,640,900', 'null', 'True', 'False', 'False', 'True', 'False', '995,0,925,1080', '0,0,1005,1080', 'True', 'False'])
 })
 
-test('manifest declares the smart setting and version 1.1.0', () => {
+test('tiles overlap so translucent window borders show no background', { skip: process.platform !== 'win32' }, () => {
+  // {terminal x, terminal width, code x, code width}
+  const lines = evaluate([
+    { fn: 'Tile', args: [2560, 2560, 854, '$false', 2] },
+    { fn: 'Tile', args: [2560, 2560, 854, '$true', 2] },
+    { fn: 'Tile', args: [0, 1920, 640, '$false', 0] }
+  ], 'split.ps1', 'TbWin')
+  assert.deepEqual(lines, ['4264,856,2560,1709', '2560,856,3411,1709', '1280,640,0,1280'])
+})
+
+test('the installer embeds a valid Ctrl+Alt+S hotkey limited to VS Code', () => {
+  const script = source.split("Save-File $HotkeyScript @'\n")[1]?.split("\n'@")[0]
+  assert.ok(script)
+  // The left Alt is required so AltGr+S still types its character.
+  assert.ok(script.includes('#HotIf WinActive("ahk_exe Code.exe")\n^<!s::Send "+!s"\n'))
+  const runtime = path.join(process.env.ProgramFiles || '', 'AutoHotkey', 'v2', 'AutoHotkey64.exe')
+  if (!fs.existsSync(runtime)) return
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tb-hotkey-'))
+  try {
+    const file = path.join(dir, 'keys.ahk')
+    fs.writeFileSync(file, script)
+    childProcess.execFileSync(runtime, ['/ErrorStdOut', '/Validate', file], { timeout: 15000 })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('manifest declares the smart setting and version 1.1.2', () => {
   const manifest = JSON.parse(embedded('package.json'))
   const smart = manifest.contributes.configuration.properties['terminalBeside.smart']
   assert.equal(smart.type, 'boolean')
   assert.equal(smart.default, true)
-  assert.equal(manifest.version, '1.1.0')
-  assert.match(source, /Id="terminal-beside" Version="1\.1\.0"/)
+  assert.equal(manifest.version, '1.1.2')
+  assert.match(source, /Id="terminal-beside" Version="1\.1\.2"/)
 })
 
 test('split.ps1 prints the terminal handle after OK', () => {

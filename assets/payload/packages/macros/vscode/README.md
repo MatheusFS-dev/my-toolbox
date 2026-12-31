@@ -20,7 +20,7 @@ If you previously installed `my-toolbox.split-terminal`, uninstall it before usi
 
 ## Use
 
-Open a local workspace in VS Code, then press **Ctrl+Alt+S** or run **Terminal Beside: Open Terminal** from the Command Palette. Choose **Left** or **Right**. Cancelling the choice opens nothing.
+Open a local workspace in VS Code, then press **Ctrl+Alt+S** or run **Terminal Beside: Open Terminal** from the Command Palette. Choose **Left** or **Right**. Cancelling the choice opens nothing. On Windows, **Shift+Alt+S** does the same. On keyboards where Ctrl+Alt+S types a character, such as US-International, the installer also adds a small AutoHotkey v2 script that starts at sign-in and makes Ctrl+Alt+S work with the left Alt key.
 
 The terminal starts at the selected workspace root and receives keyboard focus. In a workspace with several folders, choose the folder before the terminal opens.
 
@@ -44,4 +44,4 @@ This example gives the terminal 40% of the available width and VS Code the remai
 
 ## Uninstall
 
-Run `code --uninstall-extension MatheusFS-dev.terminal-beside`. To remove smart pairing, run `gnome-extensions disable terminal-beside@matheusfs-dev` and `gnome-extensions uninstall terminal-beside@matheusfs-dev`.
+Run `code --uninstall-extension MatheusFS-dev.terminal-beside`. If the installer added the AutoHotkey script, right-click its tray icon and choose **Uninstall this shortcut**. To remove smart pairing, run `gnome-extensions disable terminal-beside@matheusfs-dev` and `gnome-extensions uninstall terminal-beside@matheusfs-dev`.

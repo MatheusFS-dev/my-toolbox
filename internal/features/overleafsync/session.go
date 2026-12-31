@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -87,6 +88,8 @@ type PageState struct {
 	NoRepository      bool         `json:"noRepository"`
 	Local             *LocalView   `json:"local"`
 	Tokens            []SavedToken `json:"tokens"`
+	// ImportLocation is the folder suggested as the place for a new project.
+	ImportLocation string `json:"importLocation"`
 }
 
 // Preview lists what a synchronization would change.
@@ -116,6 +119,7 @@ type SyncOutcome struct {
 // Session serves the graphical workflow for one repository.
 type Session struct {
 	runner      InputGitRunner
+	start       string
 	directory   string
 	messages    *terminaloutput.ToolOutput
 	mutex       sync.Mutex
@@ -135,7 +139,7 @@ type Session struct {
 // Returns:
 //   - *Session: Session safe for concurrent callers. Calls run one at a time.
 func NewSession(runner InputGitRunner, directory string, messages *terminaloutput.ToolOutput) *Session {
-	return &Session{runner: runner, directory: directory, messages: messages, credentials: map[string]SessionCredential{}, tokens: NewTokenStore(runner)}
+	return &Session{runner: runner, start: directory, directory: directory, messages: messages, credentials: map[string]SessionCredential{}, tokens: NewTokenStore(runner)}
 }
 
 // Summary reports how many synchronizations succeeded and the last commit.
@@ -194,7 +198,7 @@ func (session *Session) State(ctx context.Context) (PageState, error) {
 
 func (session *Session) state(ctx context.Context) (PageState, error) {
 	if _, err := session.runner.Run(ctx, session.directory, nil, "rev-parse", "--show-toplevel"); err != nil {
-		return PageState{NoRepository: true, DisplayRoot: displayPath(session.directory), DirtyFiles: []string{}, Remotes: []RemoteView{}, Tokens: session.tokens.List(ctx, session.directory)}, nil
+		return PageState{NoRepository: true, DisplayRoot: displayPath(session.directory), DirtyFiles: []string{}, Remotes: []RemoteView{}, Tokens: session.tokens.List(ctx, session.directory), ImportLocation: session.directory}, nil
 	}
 	status, err := InspectRepository(ctx, session.runner, session.directory)
 	if err != nil {
@@ -204,6 +208,7 @@ func (session *Session) state(ctx context.Context) (PageState, error) {
 		Root: status.Root, DisplayRoot: displayPath(status.Root), CurrentBranch: status.CurrentBranch,
 		Upstream: status.Upstream, DirtyFiles: status.DirtyFiles, Ahead: status.Ahead,
 		Remotes: []RemoteView{}, Tokens: session.tokens.List(ctx, status.Root),
+		ImportLocation: filepath.Dir(status.Root),
 	}
 	if state.DirtyFiles == nil {
 		state.DirtyFiles = []string{}
@@ -553,6 +558,12 @@ func (session *Session) Sync(ctx context.Context, request SyncRequest) (SyncOutc
 	session.syncs++
 	session.lastCommit = result.Commit
 	return SyncOutcome{Commit: result.Commit}, nil
+}
+
+// Folders lists one folder for the folder browser. It uses the
+// invocation directory, which never changes, so it does not wait for a running import.
+func (session *Session) Folders(path string) (FolderListing, error) {
+	return ListFolders(session.start, path)
 }
 
 // Import clones an Overleaf project into a new folder and switches the session to it.

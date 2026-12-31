@@ -14,16 +14,9 @@ const overleafRemoteName = "overleaf"
 // latexBuildFiles are compiler outputs that must not be published to Overleaf.
 var latexBuildFiles = []string{"*.aux", "*.log", "*.out", "*.toc", "*.lof", "*.lot", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.bbl", "*.blg"}
 
-// ResolveImportPath turns the typed folder into an absolute path that is free to use.
-//
-// Args:
-//   - base: Directory relative paths start from.
-//   - typed: Path typed by the user. A leading ~ means the home directory.
-//
-// Returns:
-//   - string: Absolute path that does not exist or is an empty directory.
-//   - error: *InputError with a message for the user.
-func ResolveImportPath(base, typed string) (string, error) {
+// expandFolder turns a typed folder into an absolute path. A leading ~ means
+// the home directory and relative paths start from base.
+func expandFolder(base, typed string) (string, error) {
 	path := strings.Trim(strings.TrimSpace(typed), `"'`)
 	if path == "" {
 		return "", &InputError{Message: "Enter the folder for the project."}
@@ -38,6 +31,23 @@ func ResolveImportPath(base, typed string) (string, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(base, path)
 	}
+	return filepath.Clean(path), nil
+}
+
+// ResolveImportPath turns the typed folder into an absolute path that is free to use.
+//
+// Args:
+//   - base: Directory relative paths start from.
+//   - typed: Path typed by the user. A leading ~ means the home directory.
+//
+// Returns:
+//   - string: Absolute path that does not exist or is an empty directory.
+//   - error: *InputError with a message for the user.
+func ResolveImportPath(base, typed string) (string, error) {
+	path, err := expandFolder(base, typed)
+	if err != nil {
+		return "", err
+	}
 	entries, err := os.ReadDir(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -46,7 +56,7 @@ func ResolveImportPath(base, typed string) (string, error) {
 	case len(entries) > 0:
 		return "", &InputError{Message: path + " is not empty. Choose a new or empty folder."}
 	}
-	return filepath.Clean(path), nil
+	return path, nil
 }
 
 // ImportOverleaf clones an Overleaf project into a folder.

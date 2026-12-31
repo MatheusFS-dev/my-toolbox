@@ -75,12 +75,23 @@ func TestVSCodeWindowsInstaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A harmless program stands in for AutoHotkey, so no real hotkey starts.
+	programs := filepath.Join(root, "programs")
+	hotkeyRuntime := filepath.Join(programs, "AutoHotkey", "v2", "AutoHotkey64.exe")
+	stand, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "whoami.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(hotkeyRuntime), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(hotkeyRuntime, string(stand))
 	path := bin + string(os.PathListSeparator) + filepath.Dir(powershell) + string(os.PathListSeparator) + os.Getenv("PATH")
 	run := func(pathValue string, extra ...string) (string, error) {
 		t.Helper()
 		command := exec.Command(powershell, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", source)
 		command.Dir = root
-		command.Env = append(os.Environ(), "APPDATA="+appData, "PATH="+pathValue, "TEST_VSIX="+archive)
+		command.Env = append(os.Environ(), "APPDATA="+appData, "PATH="+pathValue, "TEST_VSIX="+archive, "LOCALAPPDATA="+programs)
 		command.Env = append(command.Env, extra...)
 		result, err := command.CombinedOutput()
 		return string(result), err
@@ -120,7 +131,7 @@ func TestVSCodeWindowsInstaller(t *testing.T) {
 		if err := json.Unmarshal(files["extension/package.json"], &manifest); err != nil {
 			t.Fatal(err)
 		}
-		if manifest.Name != "terminal-beside" || manifest.Publisher != "MatheusFS-dev" || len(manifest.Contributes.Keybindings) != 1 || manifest.Contributes.Keybindings[0].When != "isWindows" {
+		if manifest.Name != "terminal-beside" || manifest.Publisher != "MatheusFS-dev" || len(manifest.Contributes.Keybindings) != 2 || manifest.Contributes.Keybindings[0].When != "isWindows" || manifest.Contributes.Keybindings[1].When != "isWindows" {
 			t.Fatalf("invalid manifest: %+v", manifest)
 		}
 		for _, name := range []string{"extension/extension.js", "extension/split.ps1", "extension/pair.ps1", "extension.vsixmanifest", "[Content_Types].xml"} {
@@ -133,7 +144,38 @@ func TestVSCodeWindowsInstaller(t *testing.T) {
 	if err != nil || !bytes.Equal(after, bindings) {
 		t.Fatal("installer changed user bindings")
 	}
-	result, err := run(path, "TEST_CLI_FAIL=yes")
+	hotkey := filepath.Join(appData, "my-toolbox", "vscode-split-terminal-keys.ahk")
+	shortcut := filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "my-toolbox VS Code split terminal keys.lnk")
+	result, err := run(path)
+	if err != nil {
+		t.Fatalf("hotkey installation: %v: %s", err, result)
+	}
+	needed := strings.Contains(result, "Ctrl+Alt+S types a character")
+	for _, file := range []string{hotkey, shortcut} {
+		if _, statErr := os.Stat(file); (statErr == nil) != needed {
+			t.Fatalf("hotkey needed = %v, %s: %v: %s", needed, file, statErr, result)
+		}
+	}
+	if needed {
+		// The installer looks in LOCALAPPDATA first, so it never reaches a real AutoHotkey.
+		broken := filepath.Join(root, "broken")
+		if err := os.MkdirAll(filepath.Join(broken, "AutoHotkey", "v2"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(broken, "AutoHotkey", "v2", "AutoHotkey64.exe"), "not a program")
+		result, err = run(path, "LOCALAPPDATA="+broken)
+		if err != nil || !strings.Contains(result, "Ctrl+Alt+S was not set up, but Shift+Alt+S works.") || !strings.Contains(result, "then press Shift+Alt+S in") || strings.Count(result, " SUCCESS]") != 1 {
+			t.Fatalf("broken AutoHotkey: %v: %s", err, result)
+		}
+	}
+	for binding, warnings := range map[string]int{"alt+shift+s": 1, "alt+s": 0} {
+		write(bindingPath, `[{"key":"`+binding+`","command":"other.command"}]`)
+		result, err := run(path)
+		if err != nil || strings.Count(result, " WARN]") != warnings {
+			t.Fatalf("binding %s: %v: %s", binding, err, result)
+		}
+	}
+	result, err = run(path, "TEST_CLI_FAIL=yes")
 	if err == nil || strings.Contains(result, " SUCCESS]") || !strings.Contains(result, " ERROR]") {
 		t.Fatalf("failure handling: %v: %s", err, result)
 	}

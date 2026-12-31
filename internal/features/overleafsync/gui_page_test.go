@@ -22,7 +22,7 @@ func TestGUIPageUsesRelativeAPIPaths(t *testing.T) {
 	if strings.Contains(page, "/api/") {
 		t.Fatal("page must not use absolute /api/ paths")
 	}
-	for _, route := range []string{"api/connect", "api/signin", "api/preview", "api/sync", "api/heartbeat", "api/alive", "api/close", "api/import", "api/local", "api/forget"} {
+	for _, route := range []string{"api/connect", "api/signin", "api/preview", "api/sync", "api/heartbeat", "api/alive", "api/close", "api/import", "api/folders", "api/local", "api/forget"} {
 		if !strings.Contains(page, `"`+route+`"`) {
 			t.Fatalf("page does not call %s", route)
 		}
@@ -46,7 +46,19 @@ func TestGUIPageSendsTheTokenOnlyOnSignInAndImport(t *testing.T) {
 	if strings.Count(page, "token: token") != 2 {
 		t.Fatalf("token must be sent by sign-in and import only, found %d", strings.Count(page, "token: token"))
 	}
-	if strings.Count(page, `tokenInput.value = ""`) != 2 {
-		t.Fatal("the token field must be cleared after each sign-in and import attempt")
+	// A token stays in page memory after a failure and is dropped after a success.
+	for _, required := range []string{"delete app.forms.tokens[remote];", "app.forms.import = emptyImport();"} {
+		if !strings.Contains(page, required) {
+			t.Fatalf("page is missing %q", required)
+		}
+	}
+}
+
+func TestGUIPageOffersImportWithoutOpeningIt(t *testing.T) {
+	page := string(guiPage)
+	for _, required := range []string{`"Import from Overleaf"`, `"Browse…"`, `view: "main"`, "noRepositoryView()"} {
+		if !strings.Contains(page, required) {
+			t.Fatalf("page is missing %q", required)
+		}
 	}
 }
