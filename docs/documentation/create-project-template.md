@@ -14,8 +14,8 @@ Files in the chosen directory.
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/others/create_project_template.py`, template in `assets/payload/packages/others/template/`.
-- Tests: with `PYTHONPATH=assets/payload`, `python3 -m unittest discover -s assets/payload/packages/others/tests`
+- Entry point: `src/tb/create-project-template/create_project_template.py`, template in `src/tb/create-project-template/template/`.
+- Tests: with `PYTHONPATH=src/shared/python`, `python3 -m unittest discover -s tests/shared`
 
 ## Constraints
 

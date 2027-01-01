@@ -14,5 +14,5 @@ A marked block in `~/.bashrc` and `~/.zshrc`.
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/setup_venv.sh`.
-- Test: `bash tooling/checks/terminal-setup_test.sh`
+- Entry point: `src/tb/setup-venv/setup_venv.sh`.
+- Test: `bash tests/shared/terminal-setup_test.sh`

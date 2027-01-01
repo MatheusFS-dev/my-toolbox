@@ -16,5 +16,5 @@ Requires: Windows PowerShell 5.1 or PowerShell 7; WSL; VS Code with WSL support.
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/windows/set_vscode_wsl_cwd.ps1`.
-- Tests: run `pwsh tooling/checks/windows-prompt_test.ps1` for the output helper. The JSONC editing has no dedicated test.
+- Entry point: `src/tb/set-vscode-wsl-cwd/set_vscode_wsl_cwd.ps1`.
+- Tests: run `pwsh tests/tb/set-vscode-wsl-cwd/windows-prompt_test.ps1` for the output helper. The JSONC editing has no dedicated test.

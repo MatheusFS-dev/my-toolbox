@@ -14,5 +14,5 @@ The filesystem label, the mount point, and optionally `/etc/fstab`.
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/mount_drive.py`.
-- Test: `python3 tooling/checks/mount_drive_test.py`
+- Entry point: `src/tb/mount-drive/mount_drive.py`.
+- Test: `python3 tests/tb/mount-drive/mount_drive_test.py`

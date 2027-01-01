@@ -16,8 +16,8 @@ Requires: Bash; `awk`; `chmod`; `cmp`; `cp`; `date`; `grep`; `mktemp`; `mv`; `od
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/wsl/set_default_cwd.sh`.
-- Test: `bash tooling/checks/terminal-setup_test.sh`
+- Entry point: `src/tb/set-default-cwd/set_default_cwd.sh`.
+- Test: `bash tests/shared/terminal-setup_test.sh`
 
 ## Constraints
 

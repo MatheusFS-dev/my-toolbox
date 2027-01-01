@@ -15,17 +15,17 @@ Every poll of a running job is a full model turn that resends the conversation.
 
 ## Where it is implemented
 
-Paths are relative to `assets/payload/packages/agent-workspace-template/`, except the last row. `setup-*` means all three setup folders.
+Paths are relative to `src/tb/setup-agents/`, except the last three rows, which are from the repository root. `*` means all three setup folders.
 
 | File | Exact location | Content |
 | --- | --- | --- |
-| `setup-*/instructions/global.md` | Section `## Long-running commands gate`, up to `## Debugging gate` | The full rule for all agents |
-| `setup-codex/configs/config.toml.template` | `background_terminal_max_timeout` and the two comment lines above it, after `tool_output_token_limit` | Raises the longest single wait from 5 minutes to 1 hour |
-| `setup-codex/configs/config.toml.template` | `[[hooks.UserPromptSubmit.hooks]]`, in both `command` and `command_windows` | Reminder sentence |
-| `setup-claude/configs/settings.json` | `hooks.UserPromptSubmit`, in `command` | Reminder sentence |
-| `setup-antigravity/configs/prompt_reminder.py` | `REMINDER` constant | Reminder sentence |
-| `tests/test_routing_contracts.py` | `PROMPT_REMINDER` constant | Expected reminder sentence |
-| `tests/test_long_running_commands.py` | Whole file | Contract tests of this feature |
+| `*/instructions/global.md` | Section `## Long-running commands gate`, up to `## Debugging gate` | The full rule for all agents |
+| `codex/configs/config.toml.template` | `background_terminal_max_timeout` and the two comment lines above it, after `tool_output_token_limit` | Raises the longest single wait from 5 minutes to 1 hour |
+| `codex/configs/config.toml.template` | `[[hooks.UserPromptSubmit.hooks]]`, in both `command` and `command_windows` | Reminder sentence |
+| `claude/configs/settings.json` | `hooks.UserPromptSubmit`, in `command` | Reminder sentence |
+| `antigravity/configs/prompt_reminder.py` | `REMINDER` constant | Reminder sentence |
+| `tests/tb/setup-agents/test_routing_contracts.py` | `PROMPT_REMINDER` constant | Expected reminder sentence |
+| `tests/tb/setup-agents/test_long_running_commands.py` | Whole file | Contract tests of this feature |
 | `docs/documentation/long-running-commands.md` | Whole file, from the repository root | This document |
 
 The reminder sentence is the same everywhere:
@@ -44,15 +44,15 @@ git grep -niE 'long-running[- ]commands|background_terminal_max_timeout'
 
 Remove it when Codex starts a turn by itself after a background job exits. The Claude and Antigravity bullets can stay if those agents still poll.
 
-1. Delete the section from the three `setup-*/instructions/global.md` files.
-2. Delete the setting and its two comment lines from `setup-codex/configs/config.toml.template`.
+1. Delete the section from the three `*/instructions/global.md` files.
+2. Delete the setting and its two comment lines from `codex/configs/config.toml.template`.
 3. Delete the reminder sentence, with its trailing space, from the four reminder strings and from `PROMPT_REMINDER`. In the two Python files it is a whole line.
-4. Delete `tests/test_long_running_commands.py` and this document.
+4. Delete `tests/tb/setup-agents/test_long_running_commands.py` and this document.
 5. Run the `git grep` command above. It must print nothing.
 6. Run the template tests:
 
    ```bash
-   python3 -m unittest discover -s assets/payload/packages/agent-workspace-template/tests -v
+   python3 -m unittest discover -s tests/tb/setup-agents -v
    ```
 
 7. After the release, rerun `setup-agents` on each machine. Installed copies in the home directory do not change until then.

@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     paths:
-      - index.html
-      - install.sh
-      - install.ps1
+      - src/install/index.html
+      - src/install/install.sh
+      - src/install/install.ps1
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir public
-          cp index.html install.sh install.ps1 public/
+          cp src/install/index.html src/install/install.sh src/install/install.ps1 public/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -12,5 +12,5 @@ Configuration under `~/.monitor` is kept. Files the toolbox does not own are lef
 
 ## Source and tests
 
-- `internal/features/builtins/monitor_install_unix.go` (`uninstallMonitor`).
-- Test: `go test ./internal/features/builtins -run Monitor`
+- `src/tb/monitor/monitor_install_unix.go` (`Uninstall`).
+- Test: `python tests/go.py test ./src/tb/monitor`

@@ -15,5 +15,5 @@ Requires: Bash; sudo; Debian or Ubuntu; apt-get; `cut`; `dirname`; `getent`; `id
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/vscode/install_vscode_nautilus.sh`, extension `vscode_nautilus.py` beside it.
-- Test: `bash tooling/checks/terminal-setup_test.sh`
+- Entry point: `src/tb/install-vscode-nautilus/install_vscode_nautilus.sh`, extension `vscode_nautilus.py` beside it.
+- Test: `bash tests/shared/terminal-setup_test.sh`

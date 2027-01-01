@@ -1,4 +1,12 @@
-internal/ui/testdata/help-*.txt text eol=lf
+tests/cli/ui/testdata/help-*.txt text eol=lf
+tests/tb/macros/testdata/** -text
 *.sh text eol=lf
-tooling/testdata/go text eol=lf
-assets/payload/** -text
+*.go text eol=lf
+tests/release/testdata/go text eol=lf
+tests/tb/**/*.py -text
+tests/shared/*.py -text
+src/tb/** -text
+src/shared/** -text
+src/cli/completions/** -text
+src/tb/**/*.go text eol=lf
+src/tb/overleaf-sync/gui/index.html text eol=lf

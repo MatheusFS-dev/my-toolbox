@@ -52,3 +52,4 @@ Read this file first, then only the files the task needs.
 - [prompts.md](prompts.md): the `tb prompts` library and how to add one.
 - [long-running-commands.md](long-running-commands.md): the long-running commands gate and how to remove it.
 - [subagents.md](subagents.md): the subagent models each setup installs, with sources.
+- [agents-web.md](agents-web.md): the web instructions and the Claude plugin.

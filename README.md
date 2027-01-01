@@ -139,7 +139,7 @@ tb uninstall
 </p>
 
 > [!IMPORTANT]
-> Read and follow the [Code of Conduct](CODE_OF_CONDUCT.md), and run the checks in [testing](docs/documentation/testing.md) before opening a pull request. Build steps are in [building](docs/documentation/build.md).
+> Read and follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md), and run the checks in [testing](docs/documentation/testing.md) before opening a pull request. Build steps are in [building](docs/documentation/build.md).
 
 Contributions are welcome:
 

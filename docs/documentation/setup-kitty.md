@@ -16,6 +16,6 @@ An existing `kitty.conf` is copied to `kitty.conf.backup.<timestamp>` before it 
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/kitty/setup_kitty.sh`.
-- Each step lives in one file under `assets/payload/packages/scripts/terminal/kitty/modules/`.
-- Test: `bash tooling/checks/terminal-setup_test.sh` covers the shared prompts; `bash -n` the changed module.
+- Entry point: `src/tb/setup-kitty/setup_kitty.sh`.
+- Each step lives in one file under `src/tb/setup-kitty/modules/`, or under `src/shared/shell/terminal/` when Kitty and Alacritty run the same step.
+- Test: `bash tests/shared/terminal-setup_test.sh` covers the shared prompts; `bash -n` the changed module.

@@ -14,5 +14,5 @@ Shows the differences and asks first. Installs the English packs, runs `update-l
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/set_english_us_locale.sh`.
-- Test: `bash tooling/checks/desktop-utils_test.sh`
+- Entry point: `src/tb/set-english-us-locale/set_english_us_locale.sh`.
+- Test: `bash tests/shared/desktop-utils_test.sh`

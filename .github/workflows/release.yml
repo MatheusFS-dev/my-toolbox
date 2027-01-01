@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r assets/payload/packages/monitor_runtime/requirements.txt
+      - run: python -m pip install -r src/tb/monitor/requirements.txt
       - name: Install Zsh
         run: |
           for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
@@ -49,19 +49,19 @@ jobs:
           sudo apt-get update && sudo apt-get install -y zsh
       - name: Verify release commit
         run: |
-          go test ./...
-          python tooling/checks/output_contract_audit.py
-          PYTHONPATH=assets/payload/packages/monitor_runtime:assets/payload/packages/monitor_runtime/portable python -m unittest discover -s assets/payload/packages/monitor_runtime/tests -v
-          PYTHONPATH=assets/payload/packages/stress_gpu_runtime python -m unittest discover -s assets/payload/packages/stress_gpu_runtime/tests -v
-          python -m unittest discover -s assets/payload/packages/agent-workspace-template/tests -v
-          PYTHONPATH=assets/payload python -m unittest discover -s assets/payload/packages/others/tests -v
-          sh tooling/local-install/install_test.sh
-          bash tooling/checks/terminal-setup_test.sh
-          bash tooling/checks/toggle-nopasswd-sudo_test.sh
-          bash tooling/checks/desktop-utils_test.sh
-          bash tooling/checks/gpu-isolation_test.sh
-          python3 tooling/checks/mount_drive_test.py
-          sh tooling/release/build-release_test.sh
+          python tests/go.py test ./...
+          python tests/repo/output_contract_audit.py
+          PYTHONPATH=src/tb/monitor:src/tb/monitor/portable python -m unittest discover -s tests/tb/monitor -v
+          PYTHONPATH=src/tb/stress-gpu python -m unittest discover -s tests/tb/stress-gpu -v
+          python -m unittest discover -s tests/tb/setup-agents -v
+          PYTHONPATH=src/shared/python python -m unittest discover -s tests/shared -v
+          sh tests/install/install_test.sh
+          bash tests/shared/terminal-setup_test.sh
+          bash tests/tb/toggle-nopasswd-sudo/toggle-nopasswd-sudo_test.sh
+          bash tests/shared/desktop-utils_test.sh
+          bash tests/tb/isolate-gpu/gpu-isolation_test.sh
+          python3 tests/tb/mount-drive/mount_drive_test.py
+          sh tests/release/build-release_test.sh
       - name: Reject an already released commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,16 +81,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TOOLBOX_RELEASE_MINIMUM_VERSION=$(tr -d '[:space:]' < tooling/release/minimum-version)
+          TOOLBOX_RELEASE_MINIMUM_VERSION=$(tr -d '[:space:]' < src/release/minimum-version)
           export TOOLBOX_RELEASE_MINIMUM_VERSION
-          VERSION=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sh tooling/release/next-release-version.sh)
+          VERSION=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sh src/release/next-release-version.sh)
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - name: Build release archives
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          chmod +x tooling/release/build-release.sh
-          tooling/release/build-release.sh "$VERSION" dist
+          chmod +x src/release/build-release.sh
+          src/release/build-release.sh "$VERSION" dist
       - name: Publish exact commit
         env:
           GH_TOKEN: ${{ github.token }}

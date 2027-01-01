@@ -9,11 +9,11 @@
 
 ## Drivers and sidecar format
 
-Packages live in `assets/payload/packages/macros/<driver>/`. The `autohotkey` driver finds `.ahk` files recursively, and `vscode` ships one script per operating system. A script may have a same-name `.json` sidecar with `title`, `description`, and ordered `arguments` (types `text` and `non_negative_integer`). Without a sidecar the title comes from the file name. A new script in a registered driver appears automatically. A new driver needs code in `internal/features/macros/`.
+Packages live in `src/tb/macros/<driver>/`. The `autohotkey` driver finds `.ahk` files recursively, and `vscode` ships one script per operating system. A script may have a same-name `.json` sidecar with `title`, `description`, and ordered `arguments` (types `text` and `non_negative_integer`). Without a sidecar the title comes from the file name. A new script in a registered driver appears automatically. A new driver needs code in `src/tb/macros/`.
 
 A missing AutoHotkey v2 runtime is offered from the official Windows installer.
 
-Tests: `go test ./internal/features/macros`
+Tests: `python tests/go.py test ./src/tb/macros`
 
 ## Terminal Beside
 
@@ -96,12 +96,12 @@ Try a multiple-folder workspace and cancel its folder picker.
 Automated checks:
 
 ```sh
-go test ./internal/features/macros ./internal/ui
-node --test tooling/checks/vscode_split_terminal_test.cjs
-sh -n assets/payload/packages/macros/vscode/split_terminal.sh
-shellcheck assets/payload/packages/macros/vscode/split_terminal.sh
-sh tooling/checks/output_contract_test.sh
-python3 tooling/checks/output_contract_audit.py
+python tests/go.py test ./src/tb/macros ./src/cli/ui
+node --test tests/tb/macros/vscode_split_terminal_test.cjs
+sh -n src/tb/macros/vscode/split_terminal.sh
+shellcheck src/tb/macros/vscode/split_terminal.sh
+sh tests/shared/output_contract_test.sh
+python3 tests/repo/output_contract_audit.py
 ```
 
 ### Windows
@@ -178,7 +178,7 @@ code --uninstall-extension MatheusFS-dev.terminal-beside
 Windows checks:
 
 ```powershell
-go test ./internal/features/macros
-node --test tooling/checks/vscode_split_terminal_windows_test.cjs
-python tooling/checks/output_contract_audit.py
+python tests/go.py test ./src/tb/macros
+node --test tests/tb/macros/vscode_split_terminal_windows_test.cjs
+python tests/repo/output_contract_audit.py
 ```

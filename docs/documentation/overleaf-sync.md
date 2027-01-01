@@ -17,5 +17,5 @@ The chosen project folder and `my-toolbox/overleaf-sync-tokens.json` in the user
 
 ## Source and tests
 
-- `internal/features/overleafsync/`.
-- Test: `go test ./internal/features/overleafsync`
+- `src/tb/overleaf-sync/`.
+- Test: `python tests/go.py test ./src/tb/overleaf-sync`

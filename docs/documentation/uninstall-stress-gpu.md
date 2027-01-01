@@ -12,5 +12,5 @@ Files the toolbox does not own are left alone.
 
 ## Source and tests
 
-- `internal/features/builtins/uninstall.go` and `stress_gpu_install.go`.
-- Test: `go test ./internal/features/builtins -run StressGPU`
+- `src/cli/builtins/uninstall.go` and `src/tb/stress-gpu/stress_gpu_install.go`.
+- Test: `python tests/go.py test ./src/tb/stress-gpu`

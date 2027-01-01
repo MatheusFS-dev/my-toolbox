@@ -16,5 +16,5 @@ Requires: Bash; sudo; visudo; `cat`; `chmod`; `cp`; `grep`; `id`; `install`; `mk
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/toggle_nopasswd_sudo.sh`.
-- Test: `bash tooling/checks/toggle-nopasswd-sudo_test.sh`
+- Entry point: `src/tb/toggle-nopasswd-sudo/toggle_nopasswd_sudo.sh`.
+- Test: `bash tests/tb/toggle-nopasswd-sudo/toggle-nopasswd-sudo_test.sh`

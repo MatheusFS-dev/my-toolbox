@@ -1,7 +1,8 @@
 # Interactively run or observe the existing release controller on Windows.
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'assets/payload/packages/scripts/terminal/windows/modules/output.ps1')
+$RepositoryRoot = $PSScriptRoot
+. (Join-Path $RepositoryRoot 'src/shared/powershell/output.ps1')
 Initialize-ToolboxOutput release
 
 if ($args.Count -ne 0) {
@@ -35,9 +36,9 @@ while ($true) {
     switch ($Action) {
         '1' {
             $Message = Read-ToolboxRequired 'Release message (required)'
-            Push-Location -LiteralPath $PSScriptRoot
+            Push-Location -LiteralPath $RepositoryRoot
             try {
-                $VersionReport = @(& $BashPath 'tooling/release/release.sh' --suggest-version)
+                $VersionReport = @(& $BashPath 'src/release/controller.sh' --suggest-version)
                 $SuggestStatus = $LASTEXITCODE
             } finally {
                 Pop-Location
@@ -86,8 +87,8 @@ while ($true) {
 
 $PreviousLocation = Get-Location
 try {
-    Set-Location -LiteralPath $PSScriptRoot
-    & $BashPath 'tooling/release/release.sh' @ControllerArguments
+    Set-Location -LiteralPath $RepositoryRoot
+    & $BashPath 'src/release/controller.sh' @ControllerArguments
     exit $LASTEXITCODE
 } finally {
     Set-Location -LiteralPath $PreviousLocation.Path

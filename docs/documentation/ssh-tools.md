@@ -14,8 +14,8 @@ Manages SSH profiles and keys, and can set up, roll back, and monitor a direct E
 
 ## Source and tests
 
-- `internal/features/ssh/` (`RunSSHTools`) and `assets/payload/packages/ssh_tools/direct_link.py` (root operations).
-- Tests: `go test ./internal/features/ssh`, and with `PYTHONPATH=assets/payload`, `python3 -m unittest discover -s assets/payload/packages/ssh_tools/tests`
+- `src/tb/ssh-tools/` (`RunSSHTools`) and `src/tb/ssh-tools/direct_link.py` (root operations).
+- Tests: `python tests/go.py test ./src/tb/ssh-tools`, and with `PYTHONPATH=src/shared/python`, `python3 -m unittest discover -s tests/tb/ssh-tools`
 
 ## Constraints
 

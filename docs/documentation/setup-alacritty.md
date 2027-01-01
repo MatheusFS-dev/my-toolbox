@@ -16,6 +16,6 @@ Requires: Bash; sudo; Debian or Ubuntu; apt-get; `chown`; `cut`; `dirname`; `get
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/alacritty/setup_alacritty.sh`.
-- Each step lives in one file under `assets/payload/packages/scripts/terminal/alacritty/modules/`.
-- Test: `bash tooling/checks/terminal-setup_test.sh` covers the shared prompts; `bash -n` the changed module.
+- Entry point: `src/tb/setup-alacritty/setup_alacritty.sh`.
+- Each step lives in one file under `src/tb/setup-alacritty/modules/`, or under `src/shared/shell/terminal/` when Kitty and Alacritty run the same step.
+- Test: `bash tests/shared/terminal-setup_test.sh` covers the shared prompts; `bash -n` the changed module.

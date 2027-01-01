@@ -16,9 +16,9 @@ Requires: Python 3.10-3.14.
 
 ## Source and tests
 
-- Installer: `internal/features/builtins/stress_gpu_install.go`.
-- Runtime: `assets/payload/packages/stress_gpu_runtime/`.
-- Tests: `go test ./internal/features/builtins -run StressGPU`, and with `PYTHONPATH=assets/payload/packages/stress_gpu_runtime`, `python3 -m unittest discover -s assets/payload/packages/stress_gpu_runtime/tests`
+- Installer: `src/tb/stress-gpu/stress_gpu_install.go`.
+- Runtime: `src/tb/stress-gpu/stress_gpu_runtime/`.
+- Tests: `python tests/go.py test ./src/tb/stress-gpu`, and with `PYTHONPATH=src/tb/stress-gpu`, `python3 -m unittest discover -s tests/tb/stress-gpu`
 
 ## Constraints
 

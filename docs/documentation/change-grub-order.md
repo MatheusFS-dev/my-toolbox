@@ -14,5 +14,5 @@ Reads the entries from `/boot/grub/grub.cfg`, backs up `/etc/default/grub` to `g
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/change_grub_order.sh`.
+- Entry point: `src/tb/change-grub-order/change_grub_order.sh`.
 - No dedicated test. Check with `bash -n`.

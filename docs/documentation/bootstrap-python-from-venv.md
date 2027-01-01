@@ -14,5 +14,5 @@ Reads sources and optionally notebooks, maps imports to distributions installed 
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/others/bootstrap_python_from_venv.py`.
-- Tests: with `PYTHONPATH=assets/payload`, `python3 -m unittest discover -s assets/payload/packages/others/tests`
+- Entry point: `src/tb/bootstrap-python-from-venv/bootstrap_python_from_venv.py`.
+- Tests: with `PYTHONPATH=src/shared/python`, `python3 -m unittest discover -s tests/shared`

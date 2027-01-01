@@ -16,5 +16,5 @@ Windows Terminal `settings.json`, the PowerShell profile, Starship and VS Code s
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/windows/setup_windows.ps1`, main function `Invoke-WindowsTerminalSetup` in `modules/installer.ps1`.
-- Tests: `tooling/checks/windows-prompt_test.ps1` covers the output helper.
+- Entry point: `src/tb/setup-windows/setup_windows.ps1`, main function `Invoke-WindowsTerminalSetup` in `src/tb/setup-windows/modules/installer.ps1`.
+- Tests: `tests/tb/set-vscode-wsl-cwd/windows-prompt_test.ps1` covers the output helper.

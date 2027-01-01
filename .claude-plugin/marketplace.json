@@ -1,0 +1,12 @@
+{
+  "name": "my-toolbox",
+  "description": "Skills from my-toolbox for Claude Code and Claude web.",
+  "owner": {"name": "MatheusFS-dev"},
+  "plugins": [
+    {
+      "name": "toolbox",
+      "source": "./src/tb/setup-agents",
+      "description": "Skills for explanations, scientific writing, paper reviews, figures, plots, READMEs, and context handoffs."
+    }
+  ]
+}

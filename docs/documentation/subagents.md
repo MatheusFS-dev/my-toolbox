@@ -1,14 +1,14 @@
 # Subagent settings
 
-Values chosen on 2027-01-01 with the Subagents gate in `AGENTS.md`. Paths are relative to `assets/payload/packages/agent-workspace-template/`.
+Values chosen on 2027-01-01 with the Subagents gate in `AGENTS.md`. Paths are relative to `src/tb/setup-agents/`.
 
 | Agent | File | Setting | Value |
 |---|---|---|---|
-| Claude Code | `setup-claude/configs/settings.json` | `env.CLAUDE_CODE_SUBAGENT_MODEL` | `sonnet` |
-| Claude Code | `setup-claude/configs/settings.json` | `env.CLAUDE_CODE_SUBAGENT_EFFORT` | `medium` |
-| Codex | `setup-codex/configs/config.toml.template` | `agents.default_subagent_model` | `gpt-6.2-sol` |
-| Codex | `setup-codex/configs/config.toml.template` | `agents.default_subagent_reasoning_effort` | `low` |
-| Antigravity | `setup-antigravity/instructions/global.md` and `configs/prompt_reminder.py` | model passed to `invoke_subagent` | search and logs: Gemini Helium (Low). Default: Gemini Helium (Medium). Multi-file edits or tests: Gemini Helium (High). Hard review: Gemini Neon (Medium) |
+| Claude Code | `claude/configs/settings.json` | `env.CLAUDE_CODE_SUBAGENT_MODEL` | `sonnet` |
+| Claude Code | `claude/configs/settings.json` | `env.CLAUDE_CODE_SUBAGENT_EFFORT` | `medium` |
+| Codex | `codex/configs/config.toml.template` | `agents.default_subagent_model` | `gpt-6.2-sol` |
+| Codex | `codex/configs/config.toml.template` | `agents.default_subagent_reasoning_effort` | `low` |
+| Antigravity | `antigravity/instructions/global.md` and `configs/prompt_reminder.py` | model passed to `invoke_subagent` | search and logs: Gemini Helium (Low). Default: Gemini Helium (Medium). Multi-file edits or tests: Gemini Helium (High). Hard review: Gemini Neon (Medium) |
 
 ## Limits
 

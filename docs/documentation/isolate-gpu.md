@@ -14,8 +14,8 @@ A menu offers status, preview (dry run), apply, and undo. Undo checks the stored
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/isolate_gpu.sh`.
-- Test: `bash tooling/checks/gpu-isolation_test.sh`
+- Entry point: `src/tb/isolate-gpu/isolate_gpu.sh`.
+- Test: `bash tests/tb/isolate-gpu/gpu-isolation_test.sh`
 
 ## Constraints
 

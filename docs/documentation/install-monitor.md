@@ -29,9 +29,9 @@ monitor config
 
 ## Source and tests
 
-- Installer: `internal/features/builtins/monitor_install_unix.go` (`installMonitor`, `removeMonitor`).
-- Runtime: `assets/payload/packages/monitor_runtime/`.
-- Tests: `go test ./internal/features/builtins -run Monitor`, and with `PYTHONPATH=assets/payload/packages/monitor_runtime`, `python3 -m unittest discover -s assets/payload/packages/monitor_runtime/tests`
+- Installer: `src/tb/monitor/monitor_install_unix.go` (`Install`, `removeMonitor`).
+- Runtime: `src/tb/monitor/monitor_runtime/`.
+- Tests: `python tests/go.py test ./src/tb/monitor`, and with `PYTHONPATH=src/tb/monitor:src/tb/monitor/portable`, `python3 -m unittest discover -s tests/tb/monitor`
 
 ## Constraints
 

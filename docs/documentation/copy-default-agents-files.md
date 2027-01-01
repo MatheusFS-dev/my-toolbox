@@ -17,6 +17,6 @@ The chosen instruction files and optionally `.gitignore` in the project. Never s
 
 ## Source and tests
 
-- Entry points: `assets/payload/packages/agent-workspace-template/scripts/{windows,linux/python3}/install_project.py`.
-- Templates: `assets/payload/packages/agent-workspace-template/project/`.
-- Tests: `python -m unittest discover -s assets/payload/packages/agent-workspace-template/tests`
+- Entry points: `src/tb/copy-default-agents-files/install_windows.py` and `src/tb/copy-default-agents-files/install_linux.py`.
+- Templates: `src/tb/copy-default-agents-files/project/`.
+- Tests: `python -m unittest discover -s tests/tb/setup-agents`

@@ -14,7 +14,7 @@ irm https://matheusfs-dev.github.io/my-toolbox/install.ps1 | iex
 - Bash, Zsh, and PowerShell completion assets are installed. Shell profiles are edited only for shells that exist (Windows edits both PowerShell `CurrentUserAllHosts` profiles).
 - On Windows the installer adds `%LOCALAPPDATA%\my-toolbox\bin` to the user `PATH` and the current session. Running it again repairs that entry.
 - An installer never replaces an existing installation. The payload must contain all three setup folders.
-- Code: `install.sh`, `install.ps1`. Tests: `tooling/local-install/install_test.sh` and `install_test.ps1`.
+- Code: `src/install/install.sh`, `src/install/install.ps1`. Tests: `tests/install/install_test.sh` and `tests/install/install_test.ps1`.
 
 ## Versions 2.x
 
@@ -25,7 +25,7 @@ irm https://matheusfs-dev.github.io/my-toolbox/install.ps1 | iex
 - `tb update` stages the new version beside the active one, verifies the archive, then switches `current.txt`. The previous version is kept. A failure leaves the active version untouched.
 - It then updates an outdated Monitor runtime and offers (default no) to rerun the remembered agent setups in catalog order. The refresh stops at the first failure and lists what did not run.
 - Only successful `setup-agents` runs are remembered, under `my-toolbox/used-tools`.
-- Code: `internal/features/builtins/update.go`, `internal/app/refresh.go`.
+- Code: `src/cli/builtins/update.go`, `src/cli/app/refresh.go`.
 
 ## Uninstall
 
@@ -33,7 +33,7 @@ irm https://matheusfs-dev.github.io/my-toolbox/install.ps1 | iex
 
 ## Commands
 
-`tb list` opens the selector (type to filter by word prefix, Tab selects, Enter reviews, confirmation defaults to yes). `tb help` also lists direct-only commands. `tb <tool> [arguments...]` runs one tool. Tab completion suggests command names only.
+`tb list` opens the selector (type to filter by word prefix, Tab selects, Enter reviews, confirmation defaults to yes). Below the list, the selected count says how many tools are further down, and a line says how many tools do not run on this system (hidden in terminals under 14 rows). `tb help` also lists direct-only commands. `tb <tool> [arguments...]` runs one tool. Tab completion suggests command names only.
 
 ## Portable Agent Configuration Package
 

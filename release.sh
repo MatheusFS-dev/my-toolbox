@@ -5,12 +5,12 @@ set -eu
 
 # shellcheck disable=SC1007
 repository_root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-# shellcheck source=assets/payload/packages/scripts/lib/toolbox_output.sh
+# shellcheck source=src/shared/shell/toolbox_output.sh
 # shellcheck disable=SC1091
-. "$repository_root/assets/payload/packages/scripts/lib/toolbox_output.sh"
-# shellcheck source=tooling/release/release-version-lib.sh
+. "$repository_root/src/shared/shell/toolbox_output.sh"
+# shellcheck source=src/release/release-version-lib.sh
 # shellcheck disable=SC1091
-. "$repository_root/tooling/release/release-version-lib.sh"
+. "$repository_root/src/release/release-version-lib.sh"
 
 if [ "$#" -ne 0 ]; then
     tb_output_init release
@@ -34,7 +34,7 @@ while :; do
                 exit 1
             fi
             release_message=$TB_ANSWER
-            if ! version_report=$(sh "$repository_root/tooling/release/release.sh" --suggest-version); then
+            if ! version_report=$(sh "$repository_root/src/release/controller.sh" --suggest-version); then
                 exit 1
             fi
             IFS=' ' read -r suggested_version minimum_version <<EOF
@@ -65,14 +65,14 @@ EOF
                 fi
                 [ "$TB_ANSWER" != yes ] || break
             done
-            exec sh "$repository_root/tooling/release/release.sh" --message "$release_message" --version "$release_version"
+            exec sh "$repository_root/src/release/controller.sh" --message "$release_message" --version "$release_version"
             ;;
         2)
             if ! tb_ask_required 'Commit SHA to watch (required)'; then
                 tb_error 'Commit SHA input closed.'
                 exit 1
             fi
-            exec sh "$repository_root/tooling/release/release.sh" --watch "$TB_ANSWER"
+            exec sh "$repository_root/src/release/controller.sh" --watch "$TB_ANSWER"
             ;;
         *) tb_warn 'Choose 1 to release current changes or 2 to watch an existing release.' ;;
     esac

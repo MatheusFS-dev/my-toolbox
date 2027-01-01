@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $RepositoryRoot = $PSScriptRoot
-. (Join-Path $RepositoryRoot 'assets/payload/packages/scripts/terminal/windows/modules/output.ps1')
+. (Join-Path $RepositoryRoot 'src/shared/powershell/output.ps1')
 Initialize-ToolboxOutput -ToolName 'install-local'
 
 function Show-PathGuide {
@@ -39,7 +39,7 @@ try {
     if ($Current -match '^([0-9]+\.[0-9]+\.[0-9]+)') { $BaseVersion = $Matches[1] }
     # A local build is never numbered below the release floor: install.ps1
     # refuses to install over a 2.x version.
-    $Floor = (Get-Content -LiteralPath (Join-Path $RepositoryRoot 'tooling/release/minimum-version') -TotalCount 1).Trim()
+    $Floor = (Get-Content -LiteralPath (Join-Path $RepositoryRoot 'src/release/minimum-version') -TotalCount 1).Trim()
     if (-not $BaseVersion -or $BaseVersion -eq '0.0.0') {
         # First install, or a 0.0.0 placeholder from an earlier offline install: base the local version on the latest release so version
         # comparisons are not made against a 0.0.0 placeholder.
@@ -62,20 +62,31 @@ try {
     $Stage = Join-Path $VersionsRoot ('.install-{0}.{1}' -f $Version, [Guid]::NewGuid().ToString('N'))
     [void](New-Item -ItemType Directory -Path $Stage)
     Write-ToolboxInfo 'Building and staging the local toolbox...'
-    Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/commands.json') -Destination $Stage
-    Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/completions') -Destination $Stage -Recurse
-    $Packages = Join-Path $Stage 'packages'
-    [void](New-Item -ItemType Directory -Path $Packages)
-    Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/packages') | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination $Packages -Recurse
+    # The same files and exclusions as src/release/stage-payload.sh.
+    Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'src/tb/commands.json') -Destination $Stage
+    Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'src/cli/completions') -Destination $Stage -Recurse
+    foreach ($Part in @(@('src/tb', 'tools'), @('src/shared', 'shared'))) {
+        $Target = Join-Path $Stage $Part[1]
+        [void](New-Item -ItemType Directory -Path $Target)
+        Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot $Part[0]) -Force | Where-Object { $_.Name -ne 'commands.json' } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $Target -Recurse -Force
+        }
+        Get-ChildItem -LiteralPath $Target -Force -Recurse | Where-Object {
+            $_.Name -in @('.git', '__pycache__', 'testdata') -or $_.Extension -in @('.go', '.pyc', '.pyo')
+        } | Sort-Object { $_.FullName.Length } -Descending | ForEach-Object {
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force
+        }
     }
-    Get-ChildItem -LiteralPath $Packages -Force -Recurse | Where-Object { $_.Name -eq '.git' -or $_.Name -eq '__pycache__' } | ForEach-Object {
-        Remove-Item -LiteralPath $_.FullName -Recurse -Force
-    }
+    $Gui = Join-Path $Stage 'tools/overleaf-sync/gui'
+    if (Test-Path -LiteralPath $Gui) { Remove-Item -LiteralPath $Gui -Recurse -Force }
+    Get-ChildItem -LiteralPath (Join-Path $Stage 'tools'), (Join-Path $Stage 'shared') -Directory -Force -Recurse |
+        Sort-Object { $_.FullName.Length } -Descending |
+        Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force) } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
     [IO.File]::WriteAllText((Join-Path $Stage 'version.txt'), "$Version`n", [Text.UTF8Encoding]::new($false))
     Push-Location $RepositoryRoot
     try {
-        & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $Stage 'tb.exe') ./cmd/tb
+        & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $Stage 'tb.exe') ./src/cli
     } finally {
         Pop-Location
     }

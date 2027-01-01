@@ -2,6 +2,9 @@ module github.com/MatheusFS-dev/my-toolbox
 
 go 1.25.8
 
+// Go tests are compiled beside their code by tests/go.py.
+ignore ./tests
+
 require (
 	charm.land/bubbles/v2 v2.0.0
 	charm.land/bubbletea/v2 v2.0.9

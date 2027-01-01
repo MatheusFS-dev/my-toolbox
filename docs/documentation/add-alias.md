@@ -14,5 +14,5 @@ The `TB ALIASES` block in `~/.bashrc` and/or `~/.zshrc`.
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/others/add_alias.py`.
-- Tests: with `PYTHONPATH=assets/payload`, `python3 -m unittest discover -s assets/payload/packages/others/tests`
+- Entry point: `src/tb/add-alias/add_alias.py`.
+- Tests: with `PYTHONPATH=src/shared/python`, `python3 -m unittest discover -s tests/shared`

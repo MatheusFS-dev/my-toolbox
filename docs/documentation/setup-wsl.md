@@ -15,8 +15,8 @@ Requires: Bash; sudo; WSL Ubuntu 22.04 or 24.04; apt-get; `cut`; `dirname`; `env
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/wsl/setup_wsl.sh`, steps in `modules/`.
-- Tests: `bash tooling/checks/terminal-setup_test.sh`, `pwsh tooling/checks/wsl-shift-enter_test.ps1`
+- Entry point: `src/tb/setup-wsl/setup_wsl.sh`, steps in `modules/`.
+- Tests: `bash tests/shared/terminal-setup_test.sh`, `pwsh tests/tb/setup-wsl/wsl-shift-enter_test.ps1`
 
 ## Constraints
 

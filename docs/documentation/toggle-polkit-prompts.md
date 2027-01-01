@@ -14,8 +14,8 @@ Shows the state, asks for confirmation, and refuses to touch a rule it does not 
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/toggle_polkit_prompts.sh`.
-- Test: `bash tooling/checks/desktop-utils_test.sh`
+- Entry point: `src/tb/toggle-polkit-prompts/toggle_polkit_prompts.sh`.
+- Test: `bash tests/shared/desktop-utils_test.sh`
 
 ## Constraints
 

@@ -3,7 +3,7 @@ set -eu
 
 repo_root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
-. "$repo_root/assets/payload/packages/scripts/lib/toolbox_output.sh"
+. "$repo_root/src/shared/shell/toolbox_output.sh"
 tb_output_init install-local
 
 fail() {
@@ -56,13 +56,13 @@ if [ -z "$base_version" ] || [ "$base_version" = 0.0.0 ]; then
     if resolve_latest_tag 2>/dev/null; then
         base_version=${release_tag#v}
     else
-        tb_warn "Could not resolve the latest release; using $(tr -d '[:space:]' < "$repo_root/tooling/release/minimum-version") as the local version base."
+        tb_warn "Could not resolve the latest release; using $(tr -d '[:space:]' < "$repo_root/src/release/minimum-version") as the local version base."
         base_version=0.0.0
     fi
 fi
 # A local build is never numbered below the release floor: install.sh refuses
 # to install over a 2.x version.
-floor=$(tr -d '[:space:]' < "$repo_root/tooling/release/minimum-version")
+floor=$(tr -d '[:space:]' < "$repo_root/src/release/minimum-version")
 if [ "${base_version%%.*}" -lt "${floor%%.*}" ]; then
     base_version=$floor
 fi
@@ -80,11 +80,9 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 tb_info 'Building and staging the local toolbox...'
-cp "$repo_root/assets/payload/commands.json" "$stage/commands.json"
-cp -R "$repo_root/assets/payload/completions" "$stage/completions"
-tar -C "$repo_root/assets/payload" --exclude='*/.git' --exclude='*/__pycache__' -cf - packages | tar -C "$stage" -xf -
+sh "$repo_root/src/release/stage-payload.sh" "$stage" || fail 'Staging failed; the active version was not changed.'
 printf '%s\n' "$version" > "$stage/version.txt"
-(cd "$repo_root" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$stage/tb" ./cmd/tb) || fail 'Go build failed; the active version was not changed.'
+(cd "$repo_root" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$stage/tb" ./src/cli) || fail 'Go build failed; the active version was not changed.'
 "$stage/tb" help >/dev/null || fail 'Local toolbox smoke test failed; the active version was not changed.'
 
 tb_info 'Activating the local toolbox version...'

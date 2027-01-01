@@ -15,8 +15,6 @@ downloads/
 eggs/
 .eggs/
 lib/
-!assets/payload/packages/scripts/lib/
-!assets/payload/packages/scripts/lib/toolbox_output.sh
 lib64/
 parts/
 sdist/
@@ -230,32 +228,32 @@ tmp/
 tests/runs/
 
 # Bundled agent workspace template
-assets/payload/packages/agent-workspace-template/**/.agent/state/*
-!assets/payload/packages/agent-workspace-template/**/.agent/state/CURRENT_TASK.md
-assets/payload/packages/agent-workspace-template/**/*.local.md
-assets/payload/packages/agent-workspace-template/**/.env.*
-!assets/payload/packages/agent-workspace-template/**/.env.example
-assets/payload/packages/agent-workspace-template/**/.vscode/
-assets/payload/packages/agent-workspace-template/**/logs/
-assets/payload/packages/agent-workspace-template/**/runs/
-assets/payload/packages/agent-workspace-template/**/temp/
-assets/payload/packages/agent-workspace-template/**/temp_*
-assets/payload/packages/agent-workspace-template/**/*.h5
-assets/payload/packages/agent-workspace-template/**/*.keras
-assets/payload/packages/agent-workspace-template/**/automodel/
-assets/payload/packages/agent-workspace-template/**/models/
-assets/payload/packages/agent-workspace-template/**/credentials.json
-assets/payload/packages/agent-workspace-template/**/recipients.json
-assets/payload/packages/agent-workspace-template/docs/\[DELETE].md
-assets/payload/packages/agent-workspace-template/**/standalone/
-assets/payload/packages/agent-workspace-template/**/.codex
-assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.fls
-assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.aux
-assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.fdb_latexmk
-assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.log
-assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.pdf
-assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.synctex.gz
-assets/payload/packages/agent-workspace-template/**/superpowers/
+src/tb/setup-agents/**/.agent/state/*
+!src/tb/setup-agents/**/.agent/state/CURRENT_TASK.md
+src/tb/setup-agents/**/*.local.md
+src/tb/setup-agents/**/.env.*
+!src/tb/setup-agents/**/.env.example
+src/tb/setup-agents/**/.vscode/
+src/tb/setup-agents/**/logs/
+src/tb/setup-agents/**/runs/
+src/tb/setup-agents/**/temp/
+src/tb/setup-agents/**/temp_*
+src/tb/setup-agents/**/*.h5
+src/tb/setup-agents/**/*.keras
+src/tb/setup-agents/**/automodel/
+src/tb/setup-agents/**/models/
+src/tb/setup-agents/**/credentials.json
+src/tb/setup-agents/**/recipients.json
+src/tb/setup-agents/docs/\[DELETE].md
+src/tb/setup-agents/**/standalone/
+src/tb/setup-agents/**/.codex
+src/tb/setup-agents/skills/scribe/assets/response-letter.fls
+src/tb/setup-agents/skills/scribe/assets/response-letter.aux
+src/tb/setup-agents/skills/scribe/assets/response-letter.fdb_latexmk
+src/tb/setup-agents/skills/scribe/assets/response-letter.log
+src/tb/setup-agents/skills/scribe/assets/response-letter.pdf
+src/tb/setup-agents/skills/scribe/assets/response-letter.synctex.gz
+src/tb/setup-agents/**/superpowers/
 
 # Private working notes; release.sh stages every non-ignored file.
 /temp/

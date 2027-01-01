@@ -15,5 +15,5 @@ Requires: Windows PowerShell 5.1 or PowerShell 7.
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/terminal/windows/set_terminal_hotkey.ps1`.
-- Test: `pwsh tooling/checks/terminal-hotkey_test.ps1`
+- Entry point: `src/tb/set-terminal-hotkey/set_terminal_hotkey.ps1`.
+- Test: `pwsh tests/tb/set-terminal-hotkey/terminal-hotkey_test.ps1`

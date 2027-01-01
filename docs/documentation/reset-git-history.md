@@ -14,8 +14,8 @@ The current branch, `origin`, and local refs. Other local branches, tags, and re
 
 ## Source and tests
 
-- Entry point: `assets/payload/packages/scripts/utils/reset_git_history.sh`.
-- Test: `bash tooling/checks/reset-git-history_test.sh`
+- Entry point: `src/tb/reset-git-history/reset_git_history.sh`.
+- Test: `bash tests/tb/reset-git-history/reset-git-history_test.sh`
 
 ## Constraints
 
