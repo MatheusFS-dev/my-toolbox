@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Apply global gates: code/debug=Superpowers (even small edits). plot=Superpowers+plot-smith. research=no Superpowers. paper=scribe. README=readme-smith. any explanation/summary/report=debriefer, no Superpowers. spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. test scripts=tests/agents/<area>/ unless user path. long jobs=no polling, follow long-running commands gate. advice=state the recommendation and reason, never I would. judge sources by quality, never by language. if asked: ingest=ingest-context, handoff=baton-pass.'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if grep -qE '\"file_path\":[[:space:]]*\"([^\"]*[/\\])?docs[/\\]+superpowers[/\\]+(specs|plans)[/\\][^\"]*[.]md\"'; then echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"A Superpowers spec or plan was written. After the last edit of this turn, and before asking the user to approve it, summarize it once in the chat with the debriefer skill, case spec-plan-review. Do not edit the document for this. Skip it when only task checkboxes or progress marks changed.\"}}'; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

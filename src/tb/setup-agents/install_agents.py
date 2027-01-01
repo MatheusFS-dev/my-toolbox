@@ -133,16 +133,17 @@ def setup_agents(
     """
     chosen = chosen_agents(names)
     ask: Callable[[str, bool], bool] = functools.partial(confirm, output)
+    agent_paths = {}
     for name in chosen:
         if name in agent_clis:
-            agent_clis[name].ensure_installed(ask, output.status)
+            agent_paths[name] = agent_clis[name].ensure_installed(ask, output.status)
 
     plans = []
     for name in chosen:
         root = TEMPLATE_ROOT / name
         script = root / PLATFORM_SCRIPTS[platform]
         installer = load_module(f"setup_{name}_installer", script)
-        destinations, write = installer.prepare(root, home, output.status)
+        destinations, write = installer.prepare(root, home, output.status, agent_paths.get(name, ""))
         plans.append((AGENTS[name], destinations, write))
 
     listed = []
@@ -152,14 +153,21 @@ def setup_agents(
             listed.append(title)
             listed.extend("\t" + line for line in lines)
     if listed:
-        output.warn_list("These files and folders will be replaced:", listed)
-        if not confirm(output, "Replace them?", True):
+        output.warn_list("These files and folders will be replaced or removed:", listed)
+        if not confirm(output, "Continue?", True):
             output.info("Installation cancelled; no files were changed.")
             return False
 
+    failures = []
     for title, _, write in plans:
         output.info(f"Setting up {title}...")
-        write()
+        try:
+            write()
+        except RuntimeError as error:
+            # Such as the Claude plugin step. The other agents do not depend on it.
+            failures.append(f"{title}: {error}")
+    if failures:
+        raise RuntimeError(" ".join(failures))
     titles = [title for title, _, _ in plans]
     if len(titles) > 2:
         joined = ", ".join(titles[:-1]) + ", and " + titles[-1]

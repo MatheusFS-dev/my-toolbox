@@ -86,6 +86,7 @@ for required in "$skills_root" "$codex_root/instructions/global.md" \
     "$codex_root/configs/config.toml.template" \
     "$claude_root/instructions/global.md" \
     "$claude_root/configs/settings.json" "$claude_root/configs/statusline.py" \
+    "$claude_root/configs/hooks.json" \
     "$antigravity_root/instructions/global.md" \
     "$antigravity_root/configs/settings.json" "$antigravity_root/configs/statusline.py"; do
     if [ ! -e "$required" ]; then
@@ -122,7 +123,18 @@ PY
 cp -R "$skills_root/." "$portable_home/.codex/skills"
 
 cp "$claude_root/instructions/global.md" "$portable_home/.claude/CLAUDE.md"
-cp "$claude_root/configs/settings.json" "$portable_home/.claude/settings.json"
+# The plugin gives an installed setup its hooks. A hand copy has no plugin step.
+python3 - "$claude_root/configs" "$portable_home/.claude/settings.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+configs = Path(sys.argv[1])
+settings = json.loads((configs / "settings.json").read_text(encoding="utf-8"))
+settings.update(json.loads((configs / "hooks.json").read_text(encoding="utf-8")))
+text = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+Path(sys.argv[2]).write_text(text, encoding="utf-8")
+PY
 cp "$claude_root/configs/statusline.py" "$portable_home/.claude/statusline.py"
 cp -R "$skills_root/." "$portable_home/.claude/skills"
 

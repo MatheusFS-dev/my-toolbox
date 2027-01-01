@@ -36,6 +36,10 @@ else:
 PROJECT_ROOT = REPOSITORY / "src/tb/copy-default-agents-files"
 
 
+sys.path.insert(0, str(REPOSITORY / "src/tb/setup-agents/claude"))
+import claude_skills_plugin  # noqa: E402
+
+
 def installer_path(platform: str, name: str) -> Path:
     """Return one installer in its self-contained setup folder."""
     folder = PROJECT_ROOT if name == "project" else REPOSITORY_ROOT / name
@@ -449,7 +453,7 @@ class InstallTemplateTest(unittest.TestCase):
         )
         self.assertTrue((self.home_root / ".claude" / "settings.json").is_file())
         self.assertTrue((self.home_root / ".claude" / "statusline.py").is_file())
-        self.assertTrue((self.home_root / ".claude" / "skills" / "first-skill").is_dir())
+        self.assertFalse((self.home_root / ".claude" / "skills").exists())
         self.assertTrue((self.home_root / ".gemini" / "GEMINI.md").is_file())
         self.assertTrue(
             (self.home_root / ".gemini" / "antigravity-cli" / "settings.json").is_file()
@@ -730,7 +734,7 @@ class InstallTemplateTest(unittest.TestCase):
             ),
             (
                 CLAUDE_INSTALLER,
-                ("configs/config.toml.template", "configs/hooks.json", "project"),
+                ("configs/config.toml.template", "project"),
                 ".claude/CLAUDE.md",
             ),
             (
@@ -907,6 +911,13 @@ class InstallTemplateTest(unittest.TestCase):
         self.assertEqual(list(wrong_home.iterdir()), [])
 
 
+class FakeClaudeCli:
+    """Stand for an installed Claude Code, so no test runs the real one."""
+
+    def ensure_installed(self, confirm, output_function) -> str:
+        return "claude-path"
+
+
 class SharedSetupTest(unittest.TestCase):
     """Drive `install_agents.py` on a copy of the setups with two skills."""
 
@@ -948,6 +959,107 @@ class SharedSetupTest(unittest.TestCase):
             )
         return result, stream.getvalue(), asked
 
+    def run_with_claude(self, names, answers=(), plugin=None):
+        """Run the setup with a found Claude Code and a fake plugin step."""
+        with mock.patch.object(claude_skills_plugin, "ensure_plugin", plugin or (lambda *arguments, **options: True)):
+            return self.run_setup(names, answers, {"claude": FakeClaudeCli()})
+
+    def test_the_plugin_replaces_the_packaged_skill_copies(self) -> None:
+        self.write_home(".claude/skills/first-skill/SKILL.md", "old")
+        self.write_home(".claude/skills/my-own/SKILL.md", "mine")
+
+        installed, output, asked = self.run_with_claude(["claude"])
+
+        self.assertTrue(installed)
+        self.assertEqual(len(asked), 1)
+        self.assertIn(".claude/skills/: first-skill\n", output)
+        self.assertEqual(
+            sorted(path.name for path in (self.home / ".claude" / "skills").iterdir()), ["my-own"]
+        )
+
+    def test_the_plugin_entry_survives_the_new_settings(self) -> None:
+        def plugin(agent_path, output_function, **options) -> None:
+            self.assertEqual(agent_path, "claude-path")
+            self.write_home(".claude/settings.json", '{"enabledPlugins": {"toolbox@my-toolbox": true}}')
+            return True
+
+        self.run_with_claude(["claude"], plugin=plugin)
+
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings["enabledPlugins"], {"toolbox@my-toolbox": True})
+
+    def test_a_failed_plugin_step_changes_no_claude_file(self) -> None:
+        for relative in (".claude/CLAUDE.md", ".claude/skills/first-skill/SKILL.md", ".codex/config.toml"):
+            self.write_home(relative, "# mine\n")
+        before = self.snapshot()
+
+        def plugin(agent_path, output_function, **options) -> None:
+            raise RuntimeError("no network")
+
+        with self.assertRaisesRegex(RuntimeError, "no network"):
+            self.run_with_claude(["claude", "codex"], plugin=plugin)
+
+        after = self.snapshot()
+        for relative in (".claude/CLAUDE.md", ".claude/skills/first-skill/SKILL.md"):
+            self.assertEqual(after.pop(relative), before[relative])
+        self.assertEqual([name for name in after if name.startswith(".claude/")], [])
+        # The other agents do not depend on the plugin, so they are still set up.
+        self.assertNotEqual(after[".codex/config.toml"], before[".codex/config.toml"])
+
+    def link_folder(self, link: Path, target: Path) -> None:
+        """Make `link` point at `target`: a junction on Windows, else a symlink."""
+        link.parent.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            os.symlink(target, link, target_is_directory=True)
+
+    def test_a_linked_skills_folder_keeps_its_content(self) -> None:
+        self.write_home("elsewhere/first-skill/SKILL.md", "source")
+        self.link_folder(self.home / ".claude" / "skills", self.home / "elsewhere")
+
+        installed, output, _ = self.run_with_claude(["claude"])
+
+        self.assertTrue(installed)
+        self.assertEqual((self.home / "elsewhere/first-skill/SKILL.md").read_text(encoding="utf-8"), "source")
+        self.assertIn("is a link", output)
+
+    def test_a_linked_skill_copy_loses_only_the_link(self) -> None:
+        self.write_home("elsewhere/SKILL.md", "source")
+        self.link_folder(self.home / ".claude" / "skills" / "first-skill", self.home / "elsewhere")
+
+        self.run_with_claude(["claude"])
+
+        self.assertFalse((self.home / ".claude" / "skills" / "first-skill").exists())
+        self.assertEqual((self.home / "elsewhere/SKILL.md").read_text(encoding="utf-8"), "source")
+
+    def installed_settings(self) -> dict:
+        return json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+    def test_the_hooks_stay_in_the_settings_until_the_plugin_has_them(self) -> None:
+        for provided, expected in ((True, False), (False, True)):
+            with self.subTest(provided=provided):
+                self.run_with_claude(["claude"], answers=("y",), plugin=lambda *a, **k: provided)
+
+                self.assertEqual("hooks" in self.installed_settings(), expected)
+
+    def test_without_claude_the_old_skills_stay(self) -> None:
+        self.write_home(".claude/skills/first-skill/SKILL.md", "old")
+
+        installed, output, asked = self.run_setup(["claude"])
+
+        self.assertTrue(installed)
+        self.assertEqual(asked, [])
+        self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_file())
+        self.assertEqual(
+            sorted(path.name for path in (self.home / ".claude" / "skills").iterdir()), ["first-skill"]
+        )
+        self.assertIn("claude plugin marketplace add MatheusFS-dev/my-toolbox", output)
+        self.assertIn("claude plugin install toolbox@my-toolbox --scope user", output)
+        self.assertEqual({"UserPromptSubmit", "PostToolUse"}, set(self.installed_settings()["hooks"]))
+
     def snapshot(self):
         """Return every file under the home directory with its bytes."""
         return {
@@ -968,15 +1080,17 @@ class SharedSetupTest(unittest.TestCase):
 
     def test_setup_lists_replaced_paths_by_agent(self) -> None:
         self.run_setup([])
+        for name in ("first-skill", "second-skill"):
+            self.write_home(f".claude/skills/{name}/SKILL.md", name)
 
-        installed, output, asked = self.run_setup([])
+        installed, output, asked = self.run_with_claude([])
 
         self.assertTrue(installed)
         self.assertEqual(len(asked), 1)
         prefix = "[15:29:49 setup-agents "
         self.assertEqual(output, "\n".join((
             "",
-            prefix + "WARN] These files and folders will be replaced:",
+            prefix + "WARN] These files and folders will be replaced or removed:",
             "\tClaude",
             "\t\t.claude/: CLAUDE.md, settings.json, statusline.py",
             "\t\t.claude/skills/: first-skill, second-skill",
@@ -987,7 +1101,7 @@ class SharedSetupTest(unittest.TestCase):
             "\t\t.gemini/: GEMINI.md",
             "\t\t.gemini/antigravity-cli/: prompt_reminder.py, settings.json, statusline.py",
             "\t\t.gemini/antigravity-cli/skills/: first-skill, second-skill",
-            prefix + "PROMPT] Replace them? [Y/n] (default: Y):",
+            prefix + "PROMPT] Continue? [Y/n] (default: Y):",
             prefix + "INFO] Setting up Claude...",
             prefix + "INFO] Setting up Codex...",
             prefix + "INFO] Setting up Antigravity...",

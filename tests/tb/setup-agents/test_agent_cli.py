@@ -23,6 +23,10 @@ AGENTS = {
         ".gemini/antigravity-cli/settings.json",
     ),
 }
+sys.path.insert(0, str(ROOT / "claude"))
+import claude_skills_plugin  # noqa: E402
+
+
 def load(agent, name):
     """Load one module from a setup folder by path."""
     file_name = name if name == "agent_cli" else "install_" + HOST
@@ -196,7 +200,9 @@ class AgentCliTest(unittest.TestCase):
                 run(["installer"])
                 del run.calls[:]
                 questions = []
-                with mock.patch.object(builtins, "input", lambda prompt="": questions.append(prompt) or ""):
+                # The fake `claude` is not a program, so the plugin step is faked too.
+                with mock.patch.object(builtins, "input", lambda prompt="": questions.append(prompt) or ""), \
+                        mock.patch.object(claude_skills_plugin, "ensure_plugin", lambda *arguments, **options: None):
                     SHARED.setup_agents([agent], home, quiet_output(), HOST, {agent: cli})
                 # Superpowers has its own toolbox command.
                 self.assertEqual((run.calls, questions), ([], []))

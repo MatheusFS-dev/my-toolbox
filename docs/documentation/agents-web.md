@@ -26,4 +26,6 @@ To add it on claude.ai:
 2. Choose Add, Add marketplace, Add from a repository.
 3. Enter `MatheusFS-dev/my-toolbox` and install `toolbox`.
 
+`tb setup-agents` gives Claude Code the same plugin, see [setup-agents.md](setup-agents.md). The plugin also carries the two Claude Code hooks, from `claude/configs/hooks.json`.
+
 Skills need code execution turned on. Hooks do not run in web chat. A push to `main` can reach Claude before a toolbox release does, so `main` must hold finished skills.

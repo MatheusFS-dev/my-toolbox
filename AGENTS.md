@@ -47,7 +47,7 @@ Codex, Claude Code, and Antigravity stay in sync. A change asked for one of them
 
 Paths are relative to `src/tb/setup-agents/`.
 
-- Skills live once, in `skills/`. Never copy them into a setup folder.
+- Skills live once, in `skills/`. Never copy them into a setup folder. Claude Code gets them from the plugin `toolbox`, and the other two get copies.
 - Asking, the replacement warning, and the setup messages live once, in `install_agents.py`. Each setup folder (`codex/`, `claude/`, `antigravity/`) keeps its own sources, destinations, and `agent_cli.py`.
 - `<agent>/instructions/global.md` is equal in all three, apart from the sections listed in the exceptions.
 - Rules, hooks, prompts, and installer behavior are separate copies per setup. Apply each change to all three, translated to the format of that agent.
@@ -66,10 +66,11 @@ Codex:
 Claude Code:
 
 - Instructions: `## Reviewer gate` (no Fable reviewer unless requested).
-- Settings: `configs/settings.json` holds the model, effort, permission mode, attribution, memory, worktree, status line, and the prompt hook.
+- Settings: `configs/settings.json` holds the model, effort, permission mode, attribution, memory, worktree, and status line.
+- Skills and hooks: both come from the plugin `toolbox`. The hooks are in `configs/hooks.json`, which `.claude-plugin/plugin.json` names. The installer writes them into `settings.json` only while the enabled plugin copy declares none.
 - Subagents: set by `CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_EFFORT`.
 - Status line: `configs/statusline.py`.
-- Installer: keeps existing `enabledPlugins` and `extraKnownMarketplaces`.
+- Installer: keeps existing `enabledPlugins` and `extraKnownMarketplaces`, adds or updates the plugin (`claude_skills_plugin.py`), and removes the skill copies of earlier setups.
 - Project setup: writes `CLAUDE.md`, which imports `AGENTS.md`.
 
 Antigravity:

@@ -2,7 +2,7 @@
 
 Usage in scenes.py (run manim from the project folder that holds audio/):
 
-    import os, sys; sys.path.insert(0, os.path.expanduser("~/.claude/skills/teach-me-im-an-idiot/scripts"))
+    import sys; sys.path.insert(0, "<skill folder>/scripts")  # <skill folder> holds SKILL.md
     from timed import Timed
     from manim import *
 

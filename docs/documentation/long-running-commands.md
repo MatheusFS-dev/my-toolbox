@@ -22,7 +22,7 @@ Paths are relative to `src/tb/setup-agents/`, except the last three rows, which 
 | `*/instructions/global.md` | Section `## Long-running commands gate`, up to `## Debugging gate` | The full rule for all agents |
 | `codex/configs/config.toml.template` | `background_terminal_max_timeout` and the two comment lines above it, after `tool_output_token_limit` | Raises the longest single wait from 5 minutes to 1 hour |
 | `codex/configs/config.toml.template` | `[[hooks.UserPromptSubmit.hooks]]`, in both `command` and `command_windows` | Reminder sentence |
-| `claude/configs/settings.json` | `hooks.UserPromptSubmit`, in `command` | Reminder sentence |
+| `claude/configs/hooks.json` | `hooks.UserPromptSubmit`, in `command` | Reminder sentence |
 | `antigravity/configs/prompt_reminder.py` | `REMINDER` constant | Reminder sentence |
 | `tests/tb/setup-agents/test_routing_contracts.py` | `PROMPT_REMINDER` constant | Expected reminder sentence |
 | `tests/tb/setup-agents/test_long_running_commands.py` | Whole file | Contract tests of this feature |

@@ -93,7 +93,7 @@ Design rules for the storyboard:
 One class per scene id, subclassing `Timed` from `scripts/timed.py`. Before the animation for sentence i, call `self.cue(i)`; it waits until that sentence starts. End every scene with `self.finish()`.
 
 ```python
-import os, sys; sys.path.insert(0, os.path.expanduser("~/.claude/skills/teach-me-im-an-idiot/scripts"))  # or the real ${CLAUDE_SKILL_DIR}/scripts
+import sys; sys.path.insert(0, "<skill folder>/scripts")  # <skill folder> holds SKILL.md
 from timed import Timed
 from manim import *
 

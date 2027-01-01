@@ -258,6 +258,9 @@ unzip -p "$portable_archive" agent-configs-portable/home/.codex/config.toml |
     python3 -c 'import sys; import tomllib; tomllib.loads(sys.stdin.read())'
 unzip -p "$portable_archive" agent-configs-portable/home/.claude/CLAUDE.md |
     cmp "$repository_root/src/tb/setup-agents/claude/instructions/global.md" -
+# The copied setup runs no plugin command, so its settings carry the hooks.
+unzip -p "$portable_archive" agent-configs-portable/home/.claude/settings.json |
+    python3 -c 'import json, sys; hooks = json.load(sys.stdin)["hooks"]; hooks["UserPromptSubmit"]; hooks["PostToolUse"]'
 unzip -p "$portable_archive" agent-configs-portable/home/.gemini/GEMINI.md |
     cmp "$repository_root/src/tb/setup-agents/antigravity/instructions/global.md" -
 if ! unzip -p "$portable_archive" agent-configs-portable/README.md |

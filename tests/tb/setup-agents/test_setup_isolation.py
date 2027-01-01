@@ -14,7 +14,7 @@ ROOT = REPOSITORY / "src/tb/setup-agents"
 SETUPS = ("codex", "claude", "antigravity")
 INSTALLED = {
     "codex": (".codex/config.toml", ".codex/skills"),
-    "claude": (".claude/CLAUDE.md", ".claude/settings.json", ".claude/skills"),
+    "claude": (".claude/CLAUDE.md", ".claude/settings.json"),
     "antigravity": (
         ".gemini/GEMINI.md",
         ".gemini/antigravity-cli/settings.json",
@@ -50,6 +50,9 @@ class SetupIsolationTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 for relative in INSTALLED[setup]:
                     self.assertTrue((home / relative).exists(), relative)
+                if setup == "claude":  # its skills come from the plugin
+                    self.assertFalse((home / ".claude/skills").exists())
+                    continue
                 installed = home / INSTALLED[setup][-1]
                 self.assertEqual(sorted(path.name for path in installed.iterdir()), skills)
 

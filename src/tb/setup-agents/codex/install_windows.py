@@ -218,6 +218,7 @@ def prepare(
     template_root: Path,
     home: Path,
     output_function: OutputFunction,
+    agent_path: str = "",
 ) -> tuple[list[Path], Callable[[], None]]:
     """Read the Codex sources and plan the installation without writing.
 
@@ -225,6 +226,7 @@ def prepare(
         template_root: The `setup-codex` folder that holds the sources.
         home: User home directory to target.
         output_function: Reporting callable.
+        agent_path: Path of the agent program, not used here.
 
     Returns:
         tuple[list[Path], Callable[[], None]]: Destinations that will be replaced

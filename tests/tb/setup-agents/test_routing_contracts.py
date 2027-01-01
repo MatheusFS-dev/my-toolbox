@@ -393,13 +393,13 @@ class PromptReminderContractTest(unittest.TestCase):
             instructions,
         )
 
-    def test_claude_settings_install_the_prompt_reminder_hook(self) -> None:
+    def test_claude_plugin_installs_the_prompt_reminder_hook(self) -> None:
         """Install the reminder as a Claude UserPromptSubmit command hook."""
-        settings = json.loads(
-            (ROOT / "claude" / "configs" / "settings.json").read_text(encoding="utf-8")
+        config = json.loads(
+            (ROOT / "claude" / "configs" / "hooks.json").read_text(encoding="utf-8")
         )
 
-        entries = settings["hooks"]["UserPromptSubmit"]
+        entries = config["hooks"]["UserPromptSubmit"]
         commands = [
             handler["command"] for entry in entries for handler in entry["hooks"]
         ]
@@ -416,10 +416,10 @@ class PromptReminderContractTest(unittest.TestCase):
         Returns:
             str: Text the hook printed on standard output.
         """
-        settings = json.loads(
-            (ROOT / "claude" / "configs" / "settings.json").read_text(encoding="utf-8")
+        config = json.loads(
+            (ROOT / "claude" / "configs" / "hooks.json").read_text(encoding="utf-8")
         )
-        (entry,) = settings["hooks"]["PostToolUse"]
+        (entry,) = config["hooks"]["PostToolUse"]
         self.assertEqual(entry["matcher"], "Write|Edit")
         (handler,) = entry["hooks"]
         payload = {"tool_input": {"file_path": file_path, "content": content}}

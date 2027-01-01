@@ -76,7 +76,7 @@ class LongRunningCommandsTest(unittest.TestCase):
     def test_every_prompt_reminder_mentions_the_gate(self) -> None:
         """Repeat the rule in each agent hook that reminds per prompt."""
         for path, count in (
-            ("claude/configs/settings.json", 1),
+            ("claude/configs/hooks.json", 1),
             ("codex/configs/config.toml.template", 2),
             ("antigravity/configs/prompt_reminder.py", 1),
         ):

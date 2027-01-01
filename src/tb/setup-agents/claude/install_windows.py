@@ -2,12 +2,14 @@
 """Install Claude Code global assets on Windows from this portable template."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claude_skills_plugin  # noqa: E402
 from keep_claude_plugins import read_plugins, restore_plugins  # noqa: E402
 
 
@@ -48,17 +50,19 @@ def validate_sources(template_root: Path) -> list[Path]:
     instructions_path = template_root / "instructions" / "global.md"
     settings_path = template_root / "configs" / "settings.json"
     statusline_path = template_root / "configs" / "statusline.py"
+    hooks_path = template_root / "configs" / "hooks.json"
     skills_root = template_root.parent / "skills"
-    required_paths = (instructions_path, settings_path, statusline_path, skills_root)
+    required_paths = (instructions_path, settings_path, statusline_path, hooks_path, skills_root)
     missing_paths = [path for path in required_paths if not path.exists()]
     if missing_paths:
         missing_text = ", ".join(str(path) for path in missing_paths)
         raise RuntimeError(f"Claude template source is missing: {missing_text}")
 
-    try:
-        json.loads(settings_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise RuntimeError(f"Invalid JSON source {settings_path}: {error}") from error
+    for source in (settings_path, hooks_path):
+        try:
+            json.loads(source.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise RuntimeError(f"Invalid JSON source {source}: {error}") from error
 
     skill_packages = sorted(path for path in skills_root.iterdir() if path.is_dir())
     invalid_packages = [
@@ -88,6 +92,39 @@ def path_exists(path: Path) -> bool:
     return path.exists() or path.is_symlink()
 
 
+def is_linked(path: Path) -> bool:
+    """Return whether a folder is a link or junction to another place.
+
+    Args:
+        path: Folder to inspect.
+
+    Returns:
+        bool: True when the folder resolves somewhere else than its own name.
+    """
+    expected = path.parent.resolve() / path.name
+    return os.path.normcase(str(path.resolve())) != os.path.normcase(str(expected))
+
+
+def remove_path(path: Path) -> None:
+    """Delete a file, folder, or link, and do nothing when it does not exist.
+
+    A link or junction is removed without touching what it points at.
+
+    Args:
+        path: Filesystem path to delete.
+
+    Raises:
+        OSError: If removal fails.
+    """
+    if path.is_dir() and not path.is_symlink():
+        if is_linked(path):  # a Windows junction
+            os.rmdir(path)
+        else:
+            shutil.rmtree(path)
+    elif path_exists(path):
+        path.unlink()
+
+
 def replace_path(source_path: Path, destination_path: Path) -> None:
     """Replace a destination with a complete source file or directory copy.
 
@@ -104,10 +141,7 @@ def replace_path(source_path: Path, destination_path: Path) -> None:
     """
     if not path_exists(source_path):
         raise FileNotFoundError(f"Installation source does not exist: {source_path}")
-    if destination_path.is_dir() and not destination_path.is_symlink():
-        shutil.rmtree(destination_path)
-    elif path_exists(destination_path):
-        destination_path.unlink()
+    remove_path(destination_path)
     destination_path.parent.mkdir(parents=True, exist_ok=True)
 
     if source_path.is_dir():
@@ -120,6 +154,7 @@ def prepare(
     template_root: Path,
     home: Path,
     output_function: OutputFunction,
+    agent_path: str = "",
 ) -> tuple[list[Path], Callable[[], None]]:
     """Read the Claude sources and plan the installation without writing.
 
@@ -127,10 +162,11 @@ def prepare(
         template_root: The `setup-claude` folder that holds the sources.
         home: User home directory to target.
         output_function: Reporting callable.
+        agent_path: Path of `claude`, or "" when it is not installed.
 
     Returns:
-        tuple[list[Path], Callable[[], None]]: Destinations that will be replaced
-        or created, and the function that writes them.
+        tuple[list[Path], Callable[[], None]]: Destinations that will be replaced,
+        removed, or created, and the function that writes them.
 
     Raises:
         RuntimeError: If the platform is wrong or a source is missing or invalid.
@@ -144,15 +180,40 @@ def prepare(
         (template_root / "configs" / "settings.json", claude_root / "settings.json"),
         (template_root / "configs" / "statusline.py", claude_root / "statusline.py"),
     ]
-    items.extend(
-        (package, claude_root / "skills" / package.name) for package in skill_packages
-    )
-    plugins = read_plugins(claude_root / "settings.json")
+    # The skills come from the plugin, so the copies of earlier setups go. Without
+    # Claude Code the plugin cannot be added, and the copies stay.
+    packaged = [claude_root / "skills" / package.name for package in skill_packages]
+    # A linked skills folder may be another agent's skills or a source checkout.
+    shared_folder = is_linked(claude_root / "skills")
+    old_copies = packaged if agent_path and not shared_folder else []
+    # Fail on an unreadable settings file before any agent is written.
+    read_plugins(claude_root / "settings.json")
 
     def write() -> None:
-        """Replace every destination and keep the plugin choices."""
+        """Add the plugin, replace every file, and remove the old skill copies."""
+        plugin_has_hooks = bool(agent_path) and claude_skills_plugin.ensure_plugin(
+            agent_path, output_function, config_dir=claude_root
+        )
+        # Read again: the plugin commands write to settings.json.
+        plugins = read_plugins(claude_root / "settings.json")
         for source_path, destination_path in items:
             replace_path(source_path, destination_path)
         restore_plugins(claude_root / "settings.json", plugins)
+        if not plugin_has_hooks:
+            # Without a plugin that declares them, the reminders stay in the settings.
+            hooks = json.loads((template_root / "configs" / "hooks.json").read_text(encoding="utf-8"))
+            restore_plugins(claude_root / "settings.json", hooks)
+        for copy in old_copies:
+            remove_path(copy)
+        if agent_path and shared_folder and any(path_exists(copy) for copy in packaged):
+            output_function(
+                "{0} is a link, so the old skill copies in it were left. Remove them by hand "
+                "if nothing else uses that folder.".format(claude_root / "skills")
+            )
+        if not agent_path:
+            output_function(
+                "The skills come from a plugin. After installing Claude Code, add it with "
+                + claude_skills_plugin.retry_text() + "."
+            )
 
-    return [destination for _, destination in items], write
+    return [destination for _, destination in items] + old_copies, write
