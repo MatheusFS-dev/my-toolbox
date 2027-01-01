@@ -27,9 +27,6 @@ func newToolOutput(destination io.Writer, tool string, now func() time.Time, col
 	return output.New(destination, tool, now, color)
 }
 func detectToolColor(destination io.Writer) toolColorMode { return output.DetectColor(destination) }
-func resolveUserCommand(name, platform string) (string, error) {
-	return execution.ResolveUserCommand(name, platform)
-}
 func supportedPowerShellPath() (string, bool)      { return execution.SupportedPowerShellPath() }
 func regularFile(path string) bool                 { return execution.RegularFile(path) }
 func configureNonInteractive(command *exec.Cmd)    { execution.ConfigureNonInteractive(command) }

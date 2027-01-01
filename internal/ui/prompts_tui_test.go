@@ -67,3 +67,21 @@ func TestPromptBrowserCancel(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPromptBrowserKeepsGapAboveControls(t *testing.T) {
+	prompts := make([]Prompt, 30)
+	for index := range prompts {
+		prompts[index] = Prompt{Name: "name", Title: "Title", Description: "Does things", Body: "body"}
+	}
+	model := newPromptModel(prompts, 72, 14)
+	for range prompts {
+		model = pressPrompt(model, tea.KeyDown)
+	}
+	assertGapAboveControls(t, model.View().Content, 14)
+
+	model = pressPrompt(model, tea.KeyEnter)
+	if !model.modal {
+		t.Fatal("action box did not open")
+	}
+	assertGapAboveControls(t, model.View().Content, 14)
+}

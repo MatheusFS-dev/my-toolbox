@@ -1,14 +1,13 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 3 ]; then
-    printf 'Usage: tooling/release/build-release.sh VERSION OUTPUT_DIRECTORY READER_DIRECTORY\n' >&2
+if [ "$#" -ne 2 ]; then
+    printf 'Usage: tooling/release/build-release.sh VERSION OUTPUT_DIRECTORY\n' >&2
     exit 1
 fi
 
 version=$1
 output_directory=$2
-reader_directory=$3
 major=${version%%.*}
 remainder=${version#*.}
 minor=${remainder%%.*}
@@ -22,29 +21,6 @@ if [ -z "$output_directory" ] || { [ -e "$output_directory" ] && [ ! -d "$output
     printf 'Output directory must be a nonempty directory path.\n' >&2
     exit 1
 fi
-if [ -z "$reader_directory" ] || [ ! -d "$reader_directory" ]; then
-    printf 'Reader directory must be an existing directory.\n' >&2
-    exit 1
-fi
-# shellcheck disable=SC1007
-reader_directory=$(CDPATH= cd -P -- "$reader_directory" && pwd)
-# Validate the complete set before invoking Go or changing release output.
-# Native build jobs already ran --tb-self-check; these binaries may be foreign
-# to the packaging host and must not be executed here.
-for platform in linux-amd64 linux-arm64 windows-amd64; do
-    reader_name=tb-markdown-reader
-    if [ "$platform" = windows-amd64 ]; then reader_name=tb-markdown-reader.exe; fi
-    reader="$reader_directory/$platform/libexec/$reader_name"
-    if [ ! -f "$reader" ] || [ -L "$reader" ] || [ ! -s "$reader" ] || [ ! -r "$reader" ]; then
-        printf 'Reader must be a readable, nonempty regular file: %s\n' "$reader" >&2
-        exit 1
-    fi
-    if [ "$platform" != windows-amd64 ] && [ ! -x "$reader" ]; then
-        printf 'Linux reader must be executable: %s\n' "$reader" >&2
-        exit 1
-    fi
-done
-
 # The empty assignment prevents inherited CDPATH output from contaminating pwd.
 # shellcheck disable=SC1007
 repository_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
@@ -70,19 +46,6 @@ build_payload() {
             -trimpath -ldflags "-s -w -X main.version=$version" \
             -o "$payload/$binary_name" ./cmd/tb
     )
-    mkdir -p "$payload/libexec"
-	if [ "$goos" = linux ]; then
-		(
-			cd "$repository_root/assets/payload/packages/opencode_local_llm"
-			GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$payload/libexec/tb-local-llm" ./cmd/tb-local-llm
-		)
-		cp "$repository_root/assets/payload/packages/opencode_local_llm/src/models.json" "$payload/libexec/models.json"
-	fi
-    reader_name=tb-markdown-reader
-    if [ "$goos" = windows ]; then reader_name=tb-markdown-reader.exe; fi
-    cp -p "$reader_directory/$platform/libexec/$reader_name" "$payload/libexec/$reader_name"
-    cp "$repository_root/assets/reader/fork-markdown-reader/LICENSE" \
-        "$payload/libexec/tb-markdown-reader-LICENSE"
     cp "$repository_root/assets/payload/commands.json" "$payload/commands.json"
     cp -R "$repository_root/assets/payload/completions" "$payload/completions"
     tar -C "$repository_root/assets/payload" -cf - packages | tar -C "$payload" -xf -
@@ -99,7 +62,7 @@ build_payload windows-amd64 windows amd64 tb.exe
 for platform in linux-amd64 linux-arm64; do
     archive="toolbox-$platform.tar.gz"
     tar -C "$temporary_root/$platform" -czf "$output_directory/$archive" \
-        tb libexec commands.json completions packages version.txt
+        tb commands.json completions packages version.txt
     (
         cd "$output_directory"
         sha256sum "$archive" > "$archive.sha256"
@@ -120,21 +83,26 @@ mv "$temporary_root/$archive" "$output_directory/$archive"
 template_root="$repository_root/assets/payload/packages/agent-workspace-template"
 portable_root="$temporary_root/agent-configs-portable"
 portable_home="$portable_root/home"
-if [ ! -d "$template_root/skills" ] || [ ! -f "$template_root/instructions/global.md" ] || \
-    [ ! -f "$template_root/configs/codex/config.toml.template" ] || \
-    [ ! -f "$template_root/configs/claude/settings.json" ] || \
-    [ ! -f "$template_root/configs/antigravity/settings.json" ] || \
-    [ ! -f "$template_root/configs/opencode/opencode.json" ] || \
-    [ ! -f "$template_root/configs/statusline/statusline.py" ]; then
-    printf 'Agent workspace template is missing a required portable-package source.\n' >&2
-    exit 1
-fi
+codex_root="$template_root/setup-codex"
+claude_root="$template_root/setup-claude"
+antigravity_root="$template_root/setup-antigravity"
+skills_root=$(dirname "$codex_root")/skills
+for required in "$skills_root" "$codex_root/instructions/global.md" \
+    "$codex_root/configs/config.toml.template" \
+    "$claude_root/instructions/global.md" \
+    "$claude_root/configs/settings.json" "$claude_root/configs/statusline.py" \
+    "$antigravity_root/instructions/global.md" \
+    "$antigravity_root/configs/settings.json" "$antigravity_root/configs/statusline.py"; do
+    if [ ! -e "$required" ]; then
+        printf 'Agent workspace template is missing a required portable-package source.\n' >&2
+        exit 1
+    fi
+done
 
 mkdir -p "$portable_home/.codex/skills" \
     "$portable_home/.claude/skills" \
-    "$portable_home/.gemini/antigravity-cli/skills" \
-    "$portable_home/.config/opencode/skills"
-python3 - "$template_root" "$portable_home/.codex/config.toml" <<'PY'
+    "$portable_home/.gemini/antigravity-cli/skills"
+python3 - "$codex_root" "$portable_home/.codex/config.toml" <<'PY'
 from pathlib import Path
 import sys
 import tomllib
@@ -142,7 +110,7 @@ import tomllib
 template_root = Path(sys.argv[1])
 destination = Path(sys.argv[2])
 marker = "{{GLOBAL_INSTRUCTIONS}}"
-template = (template_root / "configs" / "codex" / "config.toml.template").read_text(
+template = (template_root / "configs" / "config.toml.template").read_text(
     encoding="utf-8"
 )
 instructions = (template_root / "instructions" / "global.md").read_text(encoding="utf-8")
@@ -156,51 +124,20 @@ rendered = template.replace(marker, instructions)
 tomllib.loads(rendered)
 destination.write_text(rendered, encoding="utf-8")
 PY
-for profile in "$template_root"/configs/codex/*.config.toml; do
-    [ -f "$profile" ] || continue
-    if [ "$(basename "$profile")" = maestro.config.toml ]; then continue; fi
-    cp "$profile" "$portable_home/.codex/$(basename "$profile")"
-done
-python3 - "$template_root" "$portable_home/.codex/maestro.config.toml" <<'PY'
-from pathlib import Path
-import sys
-import tomllib
+cp -R "$skills_root/." "$portable_home/.codex/skills"
 
-root = Path(sys.argv[1])
-destination = Path(sys.argv[2])
-marker = "{{MAESTRO_INSTRUCTIONS}}"
-template = (root / "configs" / "codex" / "maestro.config.toml").read_text(encoding="utf-8")
-instructions = (root / "instructions" / "global.md").read_text(encoding="utf-8") + "\n\n" + (root / "instructions" / "maestro.md").read_text(encoding="utf-8")
-if template.count(marker) != 1 or "'''" in instructions:
-    raise RuntimeError("Cannot render portable Maestro profile safely.")
-rendered = template.replace(marker, instructions)
-tomllib.loads(rendered)
-destination.write_text(rendered, encoding="utf-8")
-PY
-cp -R "$template_root/skills/." "$portable_home/.codex/skills"
-
-cp "$template_root/instructions/global.md" "$portable_home/.claude/CLAUDE.md"
-cp "$template_root/configs/claude/settings.json" "$portable_home/.claude/settings.json"
-cp "$template_root/configs/statusline/statusline.py" "$portable_home/.claude/statusline.py"
-mkdir -p "$portable_home/.claude/agents"
-cp "$template_root/configs/claude/agents/maestro.md" "$portable_home/.claude/agents/maestro.md"
-cp -R "$template_root/skills/." "$portable_home/.claude/skills"
+cp "$claude_root/instructions/global.md" "$portable_home/.claude/CLAUDE.md"
+cp "$claude_root/configs/settings.json" "$portable_home/.claude/settings.json"
+cp "$claude_root/configs/statusline.py" "$portable_home/.claude/statusline.py"
+cp -R "$skills_root/." "$portable_home/.claude/skills"
 
 mkdir -p "$portable_home/.gemini/antigravity-cli"
-cp "$template_root/instructions/global.md" "$portable_home/.gemini/GEMINI.md"
-cp "$template_root/configs/antigravity/settings.json" \
+cp "$antigravity_root/instructions/global.md" "$portable_home/.gemini/GEMINI.md"
+cp "$antigravity_root/configs/settings.json" \
     "$portable_home/.gemini/antigravity-cli/settings.json"
-cp "$template_root/configs/statusline/statusline.py" \
+cp "$antigravity_root/configs/statusline.py" \
     "$portable_home/.gemini/antigravity-cli/statusline.py"
-mkdir -p "$portable_home/.gemini/config/agents/maestro"
-cp "$template_root/configs/antigravity/agents/maestro/agent.md" \
-    "$portable_home/.gemini/config/agents/maestro/agent.md"
-cp -R "$template_root/skills/." "$portable_home/.gemini/antigravity-cli/skills"
-
-cp "$template_root/instructions/global.md" "$portable_home/.config/opencode/AGENTS.md"
-cp "$template_root/configs/opencode/opencode.json" \
-    "$portable_home/.config/opencode/opencode.json"
-cp -R "$template_root/skills/." "$portable_home/.config/opencode/skills"
+cp -R "$skills_root/." "$portable_home/.gemini/antigravity-cli/skills"
 # Skill scripts may have been imported earlier in CI, leaving bytecode behind.
 find "$portable_home" -type d -name __pycache__ -prune -exec rm -rf {} +
 find "$portable_home" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
@@ -208,21 +145,19 @@ find "$portable_home" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
 cat > "$portable_root/README.md" <<'EOF'
 # Portable Agent Configuration Package
 
-This package configures Codex, Claude Code, Antigravity CLI, and OpenCode without
+This package configures Codex, Claude Code, and Antigravity CLI without
 installing my-toolbox, packages, or system software.
 
 Close those agents before copying files. The `home/` folder mirrors your user
 home directory. Copy its contents into `%USERPROFILE%` on Windows or `$HOME`
-on Linux. Back up existing `.codex`, `.claude`, `.gemini`, and `.config/opencode`
-folders first,
-then replace them with the folders in `home/`.
+on Linux. Back up existing `.codex`, `.claude`, and `.gemini` folders first, then
+replace them with the folders in `home/`.
 
 The package contains:
 
-- `.codex/config.toml`, optional `research` and `maestro` profiles, and skills
-- `.claude/CLAUDE.md`, settings, status line, skills, and optional `maestro` agent
-- `.gemini/GEMINI.md`, Antigravity CLI settings, status line, skills, and optional `maestro` agent
-- `.config/opencode/AGENTS.md`, permissions, and skills
+- `.codex/config.toml` and skills
+- `.claude/CLAUDE.md`, settings, status line, and skills
+- `.gemini/GEMINI.md`, Antigravity CLI settings, status line, and skills
 
 Python 3 is required only for the Claude Code and Antigravity CLI status lines.
 The remaining instructions, settings, and skills can still be copied when it

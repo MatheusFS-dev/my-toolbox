@@ -48,7 +48,7 @@ func TestMacroSearchAndModalActions(t *testing.T) {
 
 func TestMacroModalSelectsRunByOS(t *testing.T) {
 	for _, goos := range []string{"linux", "windows"} {
-		for _, driver := range []string{"ydotool", "autohotkey"} {
+		for _, driver := range []string{"vscode", "autohotkey"} {
 			model := newMacroModel([]Macro{{Subpackage: driver}}, true, 72, 24)
 			model.goos = goos
 			updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -56,7 +56,7 @@ func TestMacroModalSelectsRunByOS(t *testing.T) {
 			updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			selection, err := updated.(macroModel).result()
 			want := MacroActionDownload
-			if goos == "linux" && driver == "ydotool" || goos == "windows" && driver == "autohotkey" {
+			if goos == "linux" && driver == "vscode" || goos == "windows" && driver == "autohotkey" {
 				want = MacroActionRun
 			}
 			if err != nil || selection.Action != want {
@@ -81,14 +81,14 @@ func TestMacroBrowserStylesFocusedTitleBlue(t *testing.T) {
 }
 
 func TestMacroSupportedOSLabels(t *testing.T) {
-	model := newMacroModel([]Macro{{Subpackage: "autohotkey", Title: "Windows timer", Description: "Wait then press."}, {Subpackage: "ydotool", Title: "Linux timer", Description: "Wait then press."}}, true, 72, 24)
+	model := newMacroModel([]Macro{{Subpackage: "autohotkey", Title: "Windows timer", Description: "Wait then press."}, {Subpackage: "vscode", Title: "Linux timer", Description: "Wait then press."}}, true, 72, 24)
 	view := model.View().Content
 	lines := strings.Split(view, "\n")
 	for i := range lines {
 		lines[i] = strings.TrimRight(lines[i], " ")
 	}
 	view = strings.Join(lines, "\n")
-	for _, label := range []string{"Supported OSs: Windows", "Supported OSs: Linux"} {
+	for _, label := range []string{"Supported OSs: Windows", "Supported OSs: Linux and Windows"} {
 		if !strings.Contains(view, "Wait then press.\n      "+presentationStyle(label, ansiBrightRed, true)) {
 			t.Fatalf("missing red OS label below description: %q", view)
 		}
@@ -126,4 +126,24 @@ func TestMultiOSMacroAsksForSystemFirst(t *testing.T) {
 	if err != nil || selection.Action != MacroActionDownload || selection.Macro.SourcePath != "/m/s.sh" || len(selection.Macro.DownloadPaths()) != 1 {
 		t.Fatalf("selection = %#v, %v", selection, err)
 	}
+}
+
+func TestMacroBrowserKeepsGapAboveControls(t *testing.T) {
+	macros := make([]Macro, 30)
+	for index := range macros {
+		macros[index] = Macro{Subpackage: "autohotkey", Title: "Macro", Description: "Wait"}
+	}
+	model := newMacroModel(macros, true, 72, 14)
+	for range macros {
+		updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		model = updated.(macroModel)
+	}
+	assertGapAboveControls(t, model.View().Content, 14)
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(macroModel)
+	if !model.modal {
+		t.Fatal("action box did not open")
+	}
+	assertGapAboveControls(t, model.View().Content, 14)
 }

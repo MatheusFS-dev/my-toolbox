@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Python 2.7 and Python 3 terminal output for standalone installers."""
+"""Terminal output for standalone installers."""
 from __future__ import print_function
 
 from datetime import datetime
@@ -72,10 +72,27 @@ class TerminalOutput(object):
             self.stream.write(rendered + "\n")
         self.stream.flush()
 
+    def _warn_color(self):
+        return "38;5;208" if "256color" in os.environ.get("TERM", "") else "33"
+
     def warn(self, message):
         """Write a warning."""
-        code = "38;5;208" if "256color" in os.environ.get("TERM", "") else "33"
-        self.line("WARN", message, code)
+        self.line("WARN", message, self._warn_color())
+
+    def warn_list(self, message, lines):
+        """Write one warning followed by indented lines without a prefix.
+
+        Args:
+            message (str): Warning shown with the usual prefix.
+            lines (list[str]): Lines shown below it, each after one tab.
+        """
+        self.warn(message)
+        for line in lines:
+            rendered = "\t" + str(line)
+            if self.color:
+                rendered = "\033[{0}m{1}\033[0m".format(self._warn_color(), rendered)
+            self.stream.write(rendered + "\n")
+        self.stream.flush()
 
     def error(self, message):
         """Write an actionable error."""
@@ -105,11 +122,7 @@ class TerminalOutput(object):
             default_name = "Y" if default_match.group(1) == "Y/n" else "n"
             text = text.rstrip(": ") + " (default: " + default_name + "):"
         self.prompt(text)
-        try:
-            reader = raw_input
-        except NameError:
-            reader = input
-        return reader("")
+        return input("")
 
 
 def run_installer(tool_name, installer):
@@ -117,7 +130,7 @@ def run_installer(tool_name, installer):
 
     Args:
         tool_name (str): Catalog command name.
-        installer (callable): Installer accepting input and output callbacks.
+        installer (callable): Takes the TerminalOutput used to talk to the user.
 
     Returns:
         int: Zero on completion or cancellation, one after an error.
@@ -125,9 +138,8 @@ def run_installer(tool_name, installer):
     output = TerminalOutput(tool_name)
     error_output = TerminalOutput(tool_name, sys.stderr)
     output.info("Checking installer inputs and destinations...")
-    output.info("Installing selected agent workspace files...")
     try:
-        installer(input_function=output.input_function, output_function=output.status)
+        installer(output)
         return 0
     except (KeyboardInterrupt, EOFError):
         output.info("Installation cancelled; files already written, if any, were left in place.")

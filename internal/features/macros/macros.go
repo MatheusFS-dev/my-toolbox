@@ -3,14 +3,13 @@ package macros
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/MatheusFS-dev/my-toolbox/internal/features/search"
+	"github.com/MatheusFS-dev/my-toolbox/internal/text"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Macro is one runnable script discovered from a registered macro driver.
@@ -87,8 +86,6 @@ type MacroDriver struct {
 
 var MacroDrivers = map[string]MacroDriver{
 	"autohotkey": {".ahk", "windows", "Windows"},
-	"ydotool":    {".sh", "linux", "Linux"},
-	"cronjob":    {".sh", "linux", "Linux"},
 	"vscode":     {".sh", "linux", "Linux and Windows"},
 }
 
@@ -133,7 +130,7 @@ func LoadMacros(root string, warnings io.Writer) ([]Macro, error) {
 		siblings := map[string][]variantScript{}
 		walkErr := filepath.WalkDir(driverRoot, func(path string, entry os.DirEntry, walkErr error) error {
 			if walkErr != nil {
-				fmt.Fprintf(warnings, "warning: skip macro %s: %v\n", search.WarningPath(root, path), walkErr)
+				fmt.Fprintf(warnings, "warning: skip macro %s: %v\n", text.WarningPath(root, path), walkErr)
 				return nil
 			}
 			if entry.IsDir() {
@@ -149,7 +146,7 @@ func LoadMacros(root string, warnings io.Writer) ([]Macro, error) {
 			}
 			macro, macroErr := LoadMacro(root, subpackage, path)
 			if macroErr != nil {
-				fmt.Fprintf(warnings, "warning: skip macro %s: %v\n", search.WarningPath(root, path), macroErr)
+				fmt.Fprintf(warnings, "warning: skip macro %s: %v\n", text.WarningPath(root, path), macroErr)
 				return nil
 			}
 			if _, multi := macroVariantExtensions[subpackage]; multi {
@@ -193,7 +190,7 @@ func LoadMacro(root, subpackage, path string) (Macro, error) {
 	if err != nil {
 		return Macro{}, err
 	}
-	macro := Macro{Subpackage: subpackage, Title: search.FilenameTitle(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))), RelativePath: filepath.ToSlash(relative), SourcePath: path, Content: string(content)}
+	macro := Macro{Subpackage: subpackage, Title: text.FilenameTitle(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))), RelativePath: filepath.ToSlash(relative), SourcePath: path, Content: string(content)}
 	metadataPath := strings.TrimSuffix(path, filepath.Ext(path)) + ".json"
 	metadataBytes, err := os.ReadFile(metadataPath)
 	if os.IsNotExist(err) {
@@ -224,7 +221,7 @@ func LoadMacro(root, subpackage, path string) (Macro, error) {
 			return Macro{}, fmt.Errorf("duplicate argument id %q", argument.ID)
 		}
 		seen[argument.ID] = true
-		if argument.Type != "text" && argument.Type != "non_negative_integer" && argument.Type != "time_24h" {
+		if argument.Type != "text" && argument.Type != "non_negative_integer" {
 			return Macro{}, fmt.Errorf("unsupported argument type %q", argument.Type)
 		}
 		if err := ValidateMacroArgument(argument, argument.Default); err != nil {
@@ -236,12 +233,6 @@ func LoadMacro(root, subpackage, path string) (Macro, error) {
 }
 
 func ValidateMacroArgument(argument MacroArgument, value string) error {
-	if argument.Type == "time_24h" {
-		parsed, err := time.Parse("15:04", value)
-		if err != nil || parsed.Format("15:04") != value {
-			return fmt.Errorf("must be a 24-hour time HH:MM")
-		}
-	}
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("value is required")
 	}

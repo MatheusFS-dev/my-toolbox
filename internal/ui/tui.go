@@ -13,13 +13,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
 )
 
-// HuhUI renders interactive selection, article search, and typed forms.
+// HuhUI renders interactive selection and typed forms.
 type HuhUI struct {
-	stdout     io.Writer
 	stderr     io.Writer
-	runSearch  func(tea.Model) (tea.Model, error)
 	runMacros  func(tea.Model) (tea.Model, error)
 	runPrompts func(tea.Model) (tea.Model, error)
 }
@@ -70,39 +69,6 @@ func (ui HuhUI) BrowsePrompts(prompts []Prompt) (PromptSelection, error) {
 	return model.result()
 }
 
-// Search opens the bundled article browser.
-//
-// Args:
-//   - articles: Loaded release articles to browse.
-//
-// Returns:
-//   - error: ErrCancelled for Ctrl+C or Escape, a terminal error, or a fallback
-//     output error. Reader failures return nil when raw Markdown is delivered.
-func (ui HuhUI) Search(articles []Article) error {
-	run := ui.runSearch
-	if run == nil {
-		run = func(model tea.Model) (tea.Model, error) {
-			output := ui.stderr
-			if output == nil {
-				output = os.Stderr
-			}
-			return tea.NewProgram(model, tea.WithOutput(output)).Run()
-		}
-	}
-	finalModel, err := run(newSearchModel(articles, maxPresentationWidth, 24))
-	if err != nil {
-		return err
-	}
-	model, valid := finalModel.(searchModel)
-	if !valid {
-		return fmt.Errorf("article search returned an invalid model")
-	}
-	if model.fallback != nil {
-		return writeArticleReaderFallback(*model.fallback, ui.stdout, ui.stderr)
-	}
-	return model.resultError()
-}
-
 // Select renders the catalog as a checkbox list.
 //
 // Args:
@@ -136,6 +102,35 @@ func (HuhUI) Select(commands []Command) ([]string, error) {
 //   - any: String, bool, or string slice matching the question type.
 //   - error: ErrCancelled for Ctrl+C or Escape, validation, or terminal error.
 func (HuhUI) Ask(question Question) (any, error) {
+	width, _, err := term.GetSize(os.Stdout.Fd())
+	if err != nil || width <= 0 {
+		width = 80
+	}
+	form, value, err := questionFormAt(question, width)
+	if err != nil {
+		return nil, err
+	}
+	if err := form.Run(); err != nil {
+		if errors.Is(err, huh.ErrUserAborted) {
+			return nil, ErrCancelled
+		}
+		return nil, err
+	}
+	switch answer := value.(type) {
+	case *string:
+		return *answer, nil
+	case *bool:
+		return *answer, nil
+	case *[]string:
+		return *answer, nil
+	default:
+		return nil, fmt.Errorf("question %q produced an invalid answer", question.ID)
+	}
+}
+
+// questionFormAt builds the form for one question and the pointer it answers
+// into, sized for a terminal of the given width.
+func questionFormAt(question Question, width int) (*huh.Form, any, error) {
 	var field huh.Field
 	var value any
 	title := questionTitle(question)
@@ -177,27 +172,29 @@ func (HuhUI) Ask(question Question) (any, error) {
 				return nil
 			})
 		}
+		multiple.Height(multipleHeight(title, question.Options, width))
 		field = multiple
 		value = &answer
 	default:
-		return nil, fmt.Errorf("unsupported question type %q", question.Type)
+		return nil, nil, fmt.Errorf("unsupported question type %q", question.Type)
 	}
-	if err := ToolboxHuhForm(field).Run(); err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return nil, ErrCancelled
-		}
-		return nil, err
+	return ToolboxHuhForm(field), value, nil
+}
+
+// multipleHeight returns the rows a multiple question needs to show every option.
+//
+// huh takes the title rows out of the option list unless a height is set, which
+// hides the last options.
+func multipleHeight(title string, options []Option, width int) int {
+	rows := func(text string, columns int) int {
+		return lipgloss.Height(lipgloss.NewStyle().Width(max(1, columns)).Render(text))
 	}
-	switch answer := value.(type) {
-	case *string:
-		return *answer, nil
-	case *bool:
-		return *answer, nil
-	case *[]string:
-		return *answer, nil
-	default:
-		return nil, fmt.Errorf("question %q produced an invalid answer", question.ID)
+	// The field border and padding take 2 columns, the cursor and check mark 4 more.
+	height := rows(title, width-2)
+	for _, option := range options {
+		height += rows(option.Label, width-6)
 	}
+	return height
 }
 
 func questionTitle(question Question) string {
@@ -408,7 +405,7 @@ func (model selectorModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.KeyEnter:
 			if model.selectedCount() > 0 {
 				model.confirming = true
-				model.confirmRun = false
+				model.confirmRun = true
 			}
 			return model, nil
 		case tea.KeyEscape:
@@ -477,7 +474,7 @@ func (model *selectorModel) toggleFocusedCommand() {
 func (model selectorModel) View() tea.View {
 	title := presentationStyle("SELECT TOOLS", ansiBoldWhite, true)
 	footer := model.footer()
-	base := title + "\n" + model.input.View() + "\n\n" + model.viewport.View() + "\n" + footer
+	base := title + "\n" + model.input.View() + "\n\n" + model.viewport.View() + "\n\n" + footer
 	if model.confirming {
 		return tea.NewView(model.selectorModalView(base))
 	}
@@ -566,7 +563,7 @@ func (model *selectorModel) resize(terminalWidth int, terminalHeight int) {
 	model.height = max(1, terminalHeight)
 	model.input.SetWidth(max(1, model.width-3))
 	footerHeight := len(strings.Split(model.footer(), "\n"))
-	viewportHeight := max(1, model.height-footerHeight-3)
+	viewportHeight := max(1, model.height-footerHeight-4)
 	model.viewport.SetWidth(model.width)
 	model.viewport.SetHeight(viewportHeight)
 	model.rebuildContent()

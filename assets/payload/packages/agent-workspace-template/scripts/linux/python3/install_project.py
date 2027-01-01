@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Install project-scoped instructions on Linux from this portable template."""
 
-from datetime import datetime
 from pathlib import Path
 import shutil
 import sys
@@ -15,6 +14,7 @@ SUPERPOWERS_GITIGNORE_LINES = (
 )
 InputFunction = Callable[[str], str]
 OutputFunction = Callable[[str], None]
+WarnFunction = Callable[[str, list[str]], None]
 InstallItem = tuple[Path, Path]
 
 
@@ -110,13 +110,13 @@ def prompt_project_tools(
         output_function: Reporting callable used for invalid responses.
 
     Returns:
-        set[str]: Non-empty selection from Codex, Antigravity, Claude, and OpenCode.
+        set[str]: Non-empty selection from Codex, Antigravity, and Claude.
 
     Raises:
         None.
     """
     prompt = (
-        "Project tools (codex, antigravity, claude, opencode; comma-separated; "
+        "Project tools (codex, antigravity, claude; comma-separated; "
         "default: codex, antigravity, claude): "
     )
     while True:
@@ -128,7 +128,7 @@ def prompt_project_tools(
         if len(set(selected_tools)) != len(selected_tools):
             output_function("Project tool selection cannot repeat a tool.")
             continue
-        allowed_tools = {"codex", "antigravity", "opencode", "claude"}
+        allowed_tools = {"codex", "antigravity", "claude"}
         unknown_tools = sorted(set(selected_tools) - allowed_tools)
         if unknown_tools:
             output_function(f"Unknown project tool: {', '.join(unknown_tools)}")
@@ -186,49 +186,6 @@ def path_exists(path: Path) -> bool:
     return path.exists() or path.is_symlink()
 
 
-def backup_path(destination_path: Path) -> Path:
-    """Create a unique timestamped adjacent backup pathname.
-
-    Args:
-        destination_path: Existing path that will be copied before replacement.
-
-    Returns:
-        Path: Non-existing sibling path ending in a backup suffix.
-
-    Raises:
-        None.
-    """
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    candidate = destination_path.with_name(f"{destination_path.name}.backup-{timestamp}")
-    counter = 1
-    while path_exists(candidate):
-        candidate = destination_path.with_name(
-            f"{destination_path.name}.backup-{timestamp}-{counter}"
-        )
-        counter += 1
-    return candidate
-
-
-def copy_backup(destination_path: Path) -> Path:
-    """Copy an existing destination to an adjacent backup path.
-
-    Args:
-        destination_path: Existing file, directory, or symbolic link to copy.
-
-    Returns:
-        Path: Backup path containing the pre-replacement destination.
-
-    Raises:
-        OSError: If the source cannot be copied or the backup cannot be made.
-    """
-    backup_destination = backup_path(destination_path)
-    if destination_path.is_dir() and not destination_path.is_symlink():
-        shutil.copytree(destination_path, backup_destination, symlinks=True)
-    else:
-        shutil.copy2(destination_path, backup_destination, follow_symlinks=False)
-    return backup_destination
-
-
 def replace_path(source_path: Path, destination_path: Path) -> None:
     """Replace a destination with a complete source file copy.
 
@@ -257,47 +214,39 @@ def install_items(
     items: list[InstallItem],
     input_function: InputFunction,
     output_function: OutputFunction,
+    warn_function: WarnFunction,
 ) -> bool:
-    """Confirm conflicts, optionally back them up, and install all items.
+    """Confirm replacement of existing files, then install all items.
 
     Args:
         items: Source and destination pairs for complete file replacement.
-        input_function: Prompt callable used only when conflicts exist.
-        output_function: Reporting callable used for conflicts and backups.
+        input_function: Prompt callable used only when a destination exists.
+        output_function: Reporting callable.
+        warn_function: Shows one warning and the names of the existing files.
 
     Returns:
         bool: True after installation; false when replacement is declined
         before any files are changed.
 
     Raises:
-        OSError: If a backup, removal, or copy fails.
-        ValueError: If an interactive confirmation is invalid.
+        OSError: If a removal or copy fails.
 
     Examples:
         Install one instruction file into an empty project:
 
         >>> install_items(  # doctest: +SKIP
-        ...     [(Path("/template/AGENTS.md"), Path("/tmp/AGENTS.md"))], input, print
+        ...     [(Path("/template/AGENTS.md"), Path("/tmp/AGENTS.md"))], input, print, print
         ... )
         True
     """
     # Resolve every conflict before the first write so declining replacement
     # leaves the destination tree untouched.
-    conflicts = [destination for _, destination in items if path_exists(destination)]
-    if conflicts:
-        output_function("Conflicting managed destinations:")
-        for destination in conflicts:
-            output_function(f"- {destination}")
-        if not prompt_yes_no(
-            "Replace all listed paths?", True, input_function, output_function
-        ):
+    existing = sorted(destination.name for _, destination in items if path_exists(destination))
+    if existing:
+        warn_function("These files will be replaced:", [", ".join(existing)])
+        if not prompt_yes_no("Replace them?", True, input_function, output_function):
             output_function("Installation cancelled; no files were changed.")
             return False
-        if prompt_yes_no(
-            "Create backups of conflicting paths?", False, input_function, output_function
-        ):
-            for destination in conflicts:
-                output_function(f"Backed up {destination} to {copy_backup(destination)}")
 
     for source_path, destination_path in items:
         replace_path(source_path, destination_path)
@@ -387,6 +336,7 @@ def install_project(
     template_root: Optional[Path] = None,
     input_function: InputFunction = input,
     output_function: OutputFunction = print,
+    warn_function: Optional[WarnFunction] = None,
 ) -> bool:
     """Interactively install selected project instruction files without skills.
 
@@ -394,7 +344,9 @@ def install_project(
         template_root: Template root to use; None derives it from this script.
         input_function: Prompt callable for target, tool, ignore, and conflict
             decisions.
-        output_function: Reporting callable for conflicts, backups, and result.
+        output_function: Reporting callable for messages and the result.
+        warn_function: Shows the files that will be replaced; None reports them
+            through `output_function`.
 
     Returns:
         bool: True after installation, or false if replacement is declined.
@@ -402,7 +354,7 @@ def install_project(
     Raises:
         RuntimeError: If the current platform is not Linux or required project
             instruction sources are missing.
-        OSError: If project files cannot be read, backed up, copied, or written.
+        OSError: If project files cannot be read, copied, or written.
         ValueError: If a target, tool selection, or confirmation is invalid.
 
     Examples:
@@ -417,6 +369,13 @@ def install_project(
     validate_platform()
     root = template_root or get_template_root()
     validate_sources(root)
+
+    def report_replaced(message, lines):
+        """Report the replaced files through the plain output callable."""
+        output_function(message)
+        for line in lines:
+            output_function("\t" + line)
+
     target_root = prompt_target_root(input_function, output_function)
     selected_tools = prompt_project_tools(input_function, output_function)
 
@@ -424,7 +383,7 @@ def install_project(
     # importing file, so mixed selections create each destination only once.
     instruction_names = []
     items = []
-    if selected_tools & {"codex", "antigravity", "opencode"}:
+    if selected_tools & {"codex", "antigravity"}:
         instruction_names.append("AGENTS.md")
         items.append((root / "project" / "AGENTS.md", target_root / "AGENTS.md"))
     if "claude" in selected_tools:
@@ -436,7 +395,9 @@ def install_project(
         input_function,
         output_function,
     )
-    installed = install_items(items, input_function, output_function)
+    installed = install_items(
+        items, input_function, output_function, warn_function or report_replaced
+    )
     if not installed:
         return False
     ignored_paths = []
@@ -453,4 +414,11 @@ def install_project(
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from toolbox_output import run_installer
-    sys.exit(run_installer("setup-agents-project", install_project))
+    sys.exit(run_installer(
+        "copy-default-agents-files",
+        lambda output: install_project(
+            input_function=output.input_function,
+            output_function=output.status,
+            warn_function=output.warn_list,
+        ),
+    ))

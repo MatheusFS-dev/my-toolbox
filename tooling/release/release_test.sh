@@ -74,10 +74,10 @@ case "$1 ${2:-}" in
     'run view')
         if [ "$scenario" = failed-ci ] && [ "$3" = 1 ]; then
             printf 'completed\tfailure\tunit\n'
-        elif [ "$scenario" = skipped-reader ] && [ "$3" = 1 ]; then
+        elif [ "$scenario" = skipped-job ] && [ "$3" = 1 ]; then
             case "$*" in
                 *'.conclusion != "skipped"'*) printf 'completed\tsuccess\t\n' ;;
-                *) printf 'completed\tsuccess\tmarkdown-reader\n' ;;
+                *) printf 'completed\tsuccess\toptional-job\n' ;;
             esac
         elif [ "$scenario" = in-progress ] && [ "$3" = 1 ]; then
             printf 'in_progress\t\t\n'
@@ -234,7 +234,7 @@ expect_status 1 stale --message 'stale branch'
 expect_status 1 unauthenticated --message 'no auth'
 expect_status 1 unauthenticated --watch 0123456789012345678901234567890123456789
 expect_status 1 failed-ci --message 'bad CI'
-expect_status 0 skipped-reader --watch 0123456789012345678901234567890123456789
+expect_status 0 skipped-job --watch 0123456789012345678901234567890123456789
 expect_status 2 missing-dispatch --message 'missing chained workflow'
 expect_status 2 timeout --message 'timed out'
 expect_status 2 null-run --message 'wait for started CI'

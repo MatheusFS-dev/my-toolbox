@@ -6,26 +6,7 @@ param(
     [Parameter(DontShow = $true)]
     [scriptblock]$DocumentsPathReader = { [Environment]::GetFolderPath([Environment+SpecialFolder]::MyDocuments) },
     [Parameter(DontShow = $true)]
-    [scriptblock]$CommandReader = { param([string]$Name) Get-Command $Name -ErrorAction SilentlyContinue },
-    [Parameter(DontShow = $true)]
-    [scriptblock]$ReaderValidator = {
-        param([string]$ReaderPath, [string[]]$ReaderArguments)
-
-        $Process = [Diagnostics.Process]::new()
-        try {
-            $Process.StartInfo.FileName = $ReaderPath
-            $Process.StartInfo.Arguments = $ReaderArguments -join ' '
-            $Process.StartInfo.UseShellExecute = $false
-            $Process.StartInfo.CreateNoWindow = $true
-            if (-not $Process.Start()) {
-                throw 'Bundled Markdown reader could not start.'
-            }
-            $Process.WaitForExit()
-            return $Process.ExitCode
-        } finally {
-            $Process.Dispose()
-        }
-    }
+    [scriptblock]$CommandReader = { param([string]$Name) Get-Command $Name -ErrorAction SilentlyContinue }
 )
 
 $ErrorActionPreference = 'Stop'
@@ -652,10 +633,6 @@ function Expand-ToolboxArchive {
             }
             $UnixType = (($Entry.ExternalAttributes -shr 16) -band 0xF000)
             if ($UnixType -eq 0xA000) {
-                if ($EntryPath -eq (Join-Path $Root 'libexec') -or
-                    $EntryPath -eq (Join-Path $Root 'libexec\tb-markdown-reader.exe')) {
-                    throw 'Downloaded payload has an unsafe bundled reader path.'
-                }
                 $SymbolicLinks += [pscustomobject]@{ Entry = $Entry; Path = $EntryPath; Name = $ArchiveName }
                 continue
             }
@@ -738,6 +715,13 @@ try {
     } catch [IO.IOException] {
         throw 'Another toolbox installer is running; retry when it finishes.'
     }
+    # Version 3 dropped commands and the setup layout of 2.x and does not migrate.
+    if (Test-Path -LiteralPath $CurrentFile -PathType Leaf) {
+        $InstalledVersion = ([string](Get-Content -LiteralPath $CurrentFile -TotalCount 1)).Trim()
+        if ($InstalledVersion -match '^[012]\.') {
+            throw "my-toolbox 3.0.0 is incompatible with the installed version $InstalledVersion. Run ""tb uninstall"", then install again."
+        }
+    }
     if ($UpdateMode) {
         if ([string]::IsNullOrWhiteSpace($ExpectedVersion)) {
             throw 'TOOLBOX_EXPECTED_VERSION is required for updates.'
@@ -811,24 +795,22 @@ try {
 
     Start-Stage -Number 5 -Name 'extraction/validation'
     New-Item -ItemType Directory -Force -Path $VersionsRoot | Out-Null
-    $StagingPayload = Join-Path $VersionsRoot (".install-$Version-" + [Guid]::NewGuid())
+    $StagingPayload = Join-Path $VersionsRoot ('.install-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     $Payload = $StagingPayload
     Expand-ToolboxArchive -ArchivePath $ArchivePath -Destination $Payload
     $Required = @(
         'tb.exe',
-        'libexec\tb-markdown-reader.exe',
         'commands.json',
-        'packages\macros\autohotkey\press_key_after_x_ms.ahk',
-        'packages\macros\autohotkey\press_key_after_x_ms.json',
         'packages\macros\autohotkey\paste_screenshot_path.ahk',
         'packages\macros\autohotkey\paste_screenshot_path.json',
         'version.txt',
         'completions\_tb',
         'completions\tb.bash',
         'completions\tb.ps1',
-        'packages\agent-workspace-template\scripts\windows\install_codex.py',
-        'packages\agent-workspace-template\scripts\windows\install_claude.py',
-        'packages\agent-workspace-template\scripts\windows\install_antigravity.py',
+        'packages\agent-workspace-template\scripts\install_agents.py',
+        'packages\agent-workspace-template\setup-codex\scripts\windows\install_codex.py',
+        'packages\agent-workspace-template\setup-claude\scripts\windows\install_claude.py',
+        'packages\agent-workspace-template\setup-antigravity\scripts\windows\install_antigravity.py',
         'packages\agent-workspace-template\scripts\windows\install_project.py',
         'packages\scripts\terminal\windows\setup_windows.ps1',
         'packages\scripts\terminal\windows\set_vscode_wsl_cwd.ps1',
@@ -839,24 +821,9 @@ try {
             throw "Downloaded payload is missing $RelativePath."
         }
     }
-    $ArticleRoot = Join-Path $Payload 'packages\search\articles'
-    if (-not (Test-Path -LiteralPath $ArticleRoot -PathType Container)) {
-        throw 'Downloaded payload is missing packages\search\articles.'
-    }
     $PayloadVersion = (Get-Content -LiteralPath (Join-Path $Payload 'version.txt') -TotalCount 1).Trim()
     if ($PayloadVersion -ne $Version) {
         throw "Downloaded payload version $PayloadVersion does not match release $Version."
-    }
-    $ReaderDirectory = Get-Item -LiteralPath (Join-Path $Payload 'libexec') -Force
-    $StagedReader = Get-Item -LiteralPath (Join-Path $Payload 'libexec\tb-markdown-reader.exe') -Force
-    if (-not $ReaderDirectory.PSIsContainer -or
-        ($ReaderDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        ($StagedReader.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw 'Downloaded payload has an unsafe bundled reader path.'
-    }
-    $ReaderExitCode = & $ReaderValidator $StagedReader.FullName @('--tb-self-check')
-    if ($ReaderExitCode -ne 0) {
-        throw "Bundled Markdown reader self-check failed with exit code $ReaderExitCode."
     }
     Complete-Stage
 

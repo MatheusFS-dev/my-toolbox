@@ -58,7 +58,6 @@ func Run(version string) {
 		Executor:       ProcessExecutor{Root: root, Platform: platform, Environment: environment, Builtins: builtins, Input: os.Stdin, Output: os.Stdout, Error: os.Stderr},
 		Output:         os.Stdout,
 		Error:          os.Stderr,
-		ArticleRoot:    filepath.Join(root, "packages", "search", "articles"),
 		MacroRoot:      filepath.Join(root, "packages", "macros"),
 		MacroWorkflow:  DefaultMacroWorkflow{UI: ui, Output: os.Stdout},
 		PromptRoot:     filepath.Join(root, "packages", "agent-workspace-template", "prompts"),

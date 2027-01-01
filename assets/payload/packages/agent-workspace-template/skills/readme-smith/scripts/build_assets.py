@@ -1,7 +1,7 @@
 """Build the animated README images of one project.
 
 Run it from the project root, without arguments. It reads
-`assets/readme/content.json` and writes the SVG files next to it. Only the
+`docs/assets/content.json` and writes the SVG files next to it. Only the
 sections present in the content file are built:
 
     hero          {"title": ["MY PROJECT"], "welcome": "Welcome!", "tagline": "..."}
@@ -47,7 +47,7 @@ CARD_GREEN = "#56D364"
 CARD_VIOLET = "#A371F7"
 INK = "#13294B"
 
-CONTENT_FILE = Path("assets/readme/content.json")
+CONTENT_FILE = Path("docs/assets/content.json")
 AVATAR_HOST = "https://avatars.githubusercontent.com/"
 FONT = json.loads(Path(__file__).with_name("block_font.json").read_text(encoding="utf-8"))
 SHADOW_SEGMENTS = {
@@ -856,11 +856,11 @@ def build(content: dict, folder: Path) -> None:
 def main() -> None:
     """Build the images of the project in the current folder."""
     if not CONTENT_FILE.is_file():
-        raise SystemExit(f"{CONTENT_FILE} not found. Run this from the project root after writing it.")
+        raise SystemExit(f"{CONTENT_FILE.as_posix()} not found. Run this from the project root after writing it.")
     try:
         build(json.loads(CONTENT_FILE.read_text(encoding="utf-8")), CONTENT_FILE.parent)
     except (ContentError, json.JSONDecodeError) as error:
-        raise SystemExit(f"{CONTENT_FILE}: {error}")
+        raise SystemExit(f"{CONTENT_FILE.as_posix()}: {error}")
     print("Done")
 
 

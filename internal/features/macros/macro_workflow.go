@@ -1,8 +1,6 @@
 package macros
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -78,9 +76,6 @@ func (workflow DefaultMacroWorkflow) run(macro Macro) error {
 	if !MacroSupportsOS(macro, goos) {
 		return fmt.Errorf("%s macros cannot run on %s", macro.Subpackage, goos)
 	}
-	if macro.Subpackage == "ydotool" {
-		return workflow.runYdotool(macro)
-	}
 	if macro.Subpackage == "vscode" {
 		script := macro.ScriptFor(goos)
 		var command *exec.Cmd
@@ -93,19 +88,6 @@ func (workflow DefaultMacroWorkflow) run(macro Macro) error {
 		} else {
 			command = exec.Command("sh", script)
 		}
-		command.Stdin, command.Stdout, command.Stderr = os.Stdin, output, output
-		return command.Run()
-	}
-	if macro.Subpackage == "cronjob" {
-		arguments, err := workflow.MacroArguments(macro)
-		if err != nil {
-			return err
-		}
-		check := exec.Command("sh", append([]string{macro.SourcePath, "--check"}, arguments...)...)
-		if details, err := check.CombinedOutput(); err != nil {
-			return fmt.Errorf("validate cronjob: %w: %s", err, strings.TrimSpace(string(details)))
-		}
-		command := exec.Command("sh", append([]string{macro.SourcePath}, arguments...)...)
 		command.Stdin, command.Stdout, command.Stderr = os.Stdin, output, output
 		return command.Run()
 	}
@@ -158,31 +140,21 @@ func (workflow DefaultMacroWorkflow) run(macro Macro) error {
 func (workflow DefaultMacroWorkflow) MacroArguments(macro Macro) ([]string, error) {
 	arguments := []string{}
 	for _, argument := range macro.Arguments {
-		for {
-			answer, askErr := workflow.UI.Ask(Question{ID: "macro-" + argument.ID, Type: "text", Title: argument.Prompt, Default: argument.Default, Required: questionRequired(false)})
-			if askErr != nil {
-				return nil, askErr
-			}
-			value, ok := answer.(string)
-			if !ok {
-				return nil, fmt.Errorf("macro argument %q returned an invalid answer", argument.ID)
-			}
-			if strings.TrimSpace(value) == "" {
-				value = argument.Default
-			}
-			if err := ValidateMacroArgument(argument, value); err != nil {
-				if argument.Type == "time_24h" {
-					_, _, _, _, output := workflow.settings()
-					if _, writeErr := fmt.Fprintf(output, "[%s] Warning: invalid %s: %v. Please try again.\n", time.Now().Format(time.RFC3339), argument.Prompt, err); writeErr != nil {
-						return nil, writeErr
-					}
-					continue
-				}
-				return nil, fmt.Errorf("invalid %s: %w", argument.Prompt, err)
-			}
-			arguments = append(arguments, value)
-			break
+		answer, askErr := workflow.UI.Ask(Question{ID: "macro-" + argument.ID, Type: "text", Title: argument.Prompt, Default: argument.Default, Required: questionRequired(false)})
+		if askErr != nil {
+			return nil, askErr
 		}
+		value, ok := answer.(string)
+		if !ok {
+			return nil, fmt.Errorf("macro argument %q returned an invalid answer", argument.ID)
+		}
+		if strings.TrimSpace(value) == "" {
+			value = argument.Default
+		}
+		if err := ValidateMacroArgument(argument, value); err != nil {
+			return nil, fmt.Errorf("invalid %s: %w", argument.Prompt, err)
+		}
+		arguments = append(arguments, value)
 	}
 	return arguments, nil
 }
@@ -375,56 +347,6 @@ func verifyDigest(path, digest, name string) error {
 	}
 	return nil
 }
-func extractTarGzip(archive, destination string) error {
-	file, err := os.Open(archive)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	gzipReader, err := gzip.NewReader(file)
-	if err != nil {
-		return err
-	}
-	defer gzipReader.Close()
-	reader := tar.NewReader(gzipReader)
-	for {
-		header, err := reader.Next()
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		clean := filepath.Clean(header.Name)
-		if filepath.IsAbs(clean) || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("unsafe archive path %q", header.Name)
-		}
-		target := filepath.Join(destination, clean)
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, os.FileMode(header.Mode)&0o777)
-			if err != nil {
-				return err
-			}
-			_, copyErr := io.Copy(output, reader)
-			closeErr := output.Close()
-			if copyErr != nil {
-				return copyErr
-			}
-			if closeErr != nil {
-				return closeErr
-			}
-		}
-	}
-}
-
 func (workflow DefaultMacroWorkflow) download(macro Macro) error {
 	_, _, home, _, output := workflow.settings()
 	answer, err := workflow.UI.Ask(Question{ID: "macro-download-directory", Type: "text", Title: "Existing directory to download into", Required: questionRequired(true)})

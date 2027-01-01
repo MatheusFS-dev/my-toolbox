@@ -1,7 +1,7 @@
 """Contract tests for the long-running commands gate.
 
 The feature and its removal steps are documented in
-`docs/packages/long-running-commands.md`. Delete this file when removing it.
+`docs/documentation/long-running-commands.md`. Delete this file when removing it.
 """
 
 from pathlib import Path
@@ -35,7 +35,7 @@ class LongRunningCommandsTest(unittest.TestCase):
         Returns:
             str: Text between the gate heading and the next section.
         """
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
         self.assertEqual(instructions.count(HEADING), 1)
         return instructions.split(HEADING, 1)[1].split("\n## ", 1)[0]
 
@@ -43,7 +43,7 @@ class LongRunningCommandsTest(unittest.TestCase):
         """Codex clamps longer waits, so the rule and the limit must agree."""
         limits = re.findall(
             r"^background_terminal_max_timeout = (\d+)$",
-            read("configs/codex/config.toml.template"),
+            read("setup-codex/configs/config.toml.template"),
             re.MULTILINE,
         )
 
@@ -75,9 +75,9 @@ class LongRunningCommandsTest(unittest.TestCase):
     def test_every_prompt_reminder_mentions_the_gate(self) -> None:
         """Repeat the rule in each agent hook that reminds per prompt."""
         for path, count in (
-            ("configs/claude/settings.json", 1),
-            ("configs/codex/config.toml.template", 2),
-            ("configs/antigravity/prompt_reminder.py", 1),
+            ("setup-claude/configs/settings.json", 1),
+            ("setup-codex/configs/config.toml.template", 2),
+            ("setup-antigravity/configs/prompt_reminder.py", 1),
         ):
             self.assertEqual(read(path).count(REMINDER), count, path)
 

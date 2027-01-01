@@ -25,7 +25,7 @@ func TestStressGPUCatalogChecksVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	command, exists := catalog.Find("install-stress-gpu")
-	if !exists || command.Visibility != "list" || command.Category != "System Utilities" || command.Protocol != "builtin" {
+	if !exists || command.Visibility != "list" || command.Category != "Utils" || command.Protocol != "builtin" {
 		t.Fatalf("missing listed installer: %#v", command)
 	}
 	for _, environment := range []string{"linux-native", "linux-wsl", "windows"} {

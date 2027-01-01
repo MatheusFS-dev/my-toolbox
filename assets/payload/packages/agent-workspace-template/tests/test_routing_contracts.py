@@ -20,7 +20,7 @@ def _load_toml_parser():
     try:
         import tomllib
     except ModuleNotFoundError:
-        package_root = ROOT / "scripts" / "linux" / "python3" / "_vendor" / "tomli"
+        package_root = ROOT / "setup-codex" / "scripts" / "linux" / "python3" / "_vendor" / "tomli"
         spec = importlib.util.spec_from_file_location(
             "_routing_bundled_tomli",
             package_root / "__init__.py",
@@ -40,6 +40,8 @@ PROMPT_REMINDER = (
     "spec/plan created or updated=debriefer spec-plan-review in chat. docs=docs/. "
     "test scripts=tests/agents/<area>/ unless user path. "
     "long jobs=no polling, follow long-running commands gate. "
+    "advice=state the recommendation and reason, never I would. "
+    "judge sources by quality, never by language. "
     "if asked: ingest=ingest-context, handoff=baton-pass."
 )
 
@@ -61,7 +63,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_repeated_misunderstanding_gate_requests_clarification(self) -> None:
         """Stop repeated wrong-scope answers until the user's intent is clear."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn("## repeated misunderstanding gate", instructions)
         self.assertIn("after an earlier correction", instructions)
@@ -75,7 +77,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_global_gate_routes_explanations_and_reports_to_debriefer(self) -> None:
         """Route chat explanations and reports to the debriefer, never papers."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn("## explanations and reports gate", instructions)
         self.assertIn("`debriefer` skill", instructions)
@@ -121,11 +123,11 @@ class RoutingContractTest(unittest.TestCase):
         self.assertIn("plain words over technical terms", skill)
         self.assertNotIn("not a beginner lesson", skill)
         self.assertIn("you can't tell", example)
-        self.assertIn("every explanation or summary", read("instructions/global.md"))
+        self.assertIn("every explanation or summary", read("setup-claude/instructions/global.md"))
 
     def test_spec_and_plan_updates_trigger_a_chat_review_summary(self) -> None:
         """Summarize every new or changed spec or plan without editing it."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
         skill = read("skills/debriefer/SKILL.md")
         case = read("skills/debriefer/references/cases/spec-plan-review.md")
 
@@ -150,7 +152,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_global_response_style_limits_bold_repetition_and_empty_remarks(self) -> None:
         """Limit bold and filler while protecting details that matter."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn("do not use bold in responses or reports unless", instructions)
         self.assertIn("inline label with a colon, not a period", instructions)
@@ -164,7 +166,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_reports_gate_excludes_superpowers_but_keeps_specs_and_plans(self) -> None:
         """Keep Superpowers out of reports without changing specs and plans."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn(
             "do not use the superpowers plugin or its skills for explanations or "
@@ -183,7 +185,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_global_instructions_and_skills_forbid_and_omit_emojis(self) -> None:
         """Keep emojis out of global instructions, debriefer, and skill markdown."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
         debriefer = " ".join(read("skills/debriefer/SKILL.md").split())
 
         self.assertIn(
@@ -206,10 +208,14 @@ class RoutingContractTest(unittest.TestCase):
                     found.append(f"{ch!r} (U+{cp:04X})")
             return found
 
+        folders = [ROOT / "skills"] + [
+            ROOT / setup / "instructions"
+            for setup in ("setup-codex", "setup-claude", "setup-antigravity")
+        ]
         markdown_files = sorted(
             path
-            for folder in ("instructions", "skills")
-            for path in (ROOT / folder).rglob("*.md")
+            for folder in folders
+            for path in folder.rglob("*.md")
             if not path.is_relative_to(ROOT / "skills" / "readme-smith" / "template")
         )
         self.assertGreater(len(markdown_files), 1)
@@ -255,9 +261,9 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_ai_attribution_is_disabled(self) -> None:
         """Keep AI names out of commits and pull requests."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
         settings = json.loads(
-            (ROOT / "configs" / "claude" / "settings.json").read_text(encoding="utf-8")
+            (ROOT / "setup-claude" / "configs" / "settings.json").read_text(encoding="utf-8")
         )
 
         self.assertIn("never add ai attribution to commits", instructions)
@@ -268,7 +274,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_explainer_video_keeps_only_the_named_mp4_by_default(self) -> None:
         """Delete video sources by default and honor a request to keep them."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
         skill = read("skills/teach-me-im-an-idiot/SKILL.md")
         video = read("skills/teach-me-im-an-idiot/references/video.md")
 
@@ -280,7 +286,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_global_gate_routes_explicit_context_handoffs_to_the_skill(self) -> None:
         """Route only explicit session preservation and restoration requests."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn("## session handoff gate", instructions)
         self.assertIn("`baton-pass` skill", instructions)
@@ -291,7 +297,7 @@ class RoutingContractTest(unittest.TestCase):
 
     def test_global_gate_routes_only_axes_based_data_displays_to_plotting(self) -> None:
         """Route nested plots while excluding conceptual diagrams."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn(
             "`plot-smith` skill when creating, modifying, styling, or "
@@ -378,7 +384,7 @@ class PromptReminderContractTest(unittest.TestCase):
 
     def test_coding_gate_covers_small_edits(self) -> None:
         """Require Superpowers for small coding edits as well."""
-        instructions = read("instructions/global.md")
+        instructions = read("setup-claude/instructions/global.md")
 
         self.assertIn(
             "use the superpowers plugin and its applicable skills for coding tasks, "
@@ -389,7 +395,7 @@ class PromptReminderContractTest(unittest.TestCase):
     def test_claude_settings_install_the_prompt_reminder_hook(self) -> None:
         """Install the reminder as a Claude UserPromptSubmit command hook."""
         settings = json.loads(
-            (ROOT / "configs" / "claude" / "settings.json").read_text(encoding="utf-8")
+            (ROOT / "setup-claude" / "configs" / "settings.json").read_text(encoding="utf-8")
         )
 
         entries = settings["hooks"]["UserPromptSubmit"]
@@ -410,7 +416,7 @@ class PromptReminderContractTest(unittest.TestCase):
             str: Text the hook printed on standard output.
         """
         settings = json.loads(
-            (ROOT / "configs" / "claude" / "settings.json").read_text(encoding="utf-8")
+            (ROOT / "setup-claude" / "configs" / "settings.json").read_text(encoding="utf-8")
         )
         (entry,) = settings["hooks"]["PostToolUse"]
         self.assertEqual(entry["matcher"], "Write|Edit")
@@ -451,14 +457,14 @@ class PromptReminderContractTest(unittest.TestCase):
     def test_claude_settings_disable_background_worktree_isolation(self) -> None:
         """Let background sessions edit the main checkout in every repository."""
         settings = json.loads(
-            (ROOT / "configs" / "claude" / "settings.json").read_text(encoding="utf-8")
+            (ROOT / "setup-claude" / "configs" / "settings.json").read_text(encoding="utf-8")
         )
 
         self.assertEqual(settings["worktree"], {"bgIsolation": "none"})
 
     def test_codex_template_installs_the_prompt_reminder_hook(self) -> None:
         """Install the same reminder as a Codex UserPromptSubmit command hook."""
-        template = (ROOT / "configs" / "codex" / "config.toml.template").read_text(
+        template = (ROOT / "setup-codex" / "configs" / "config.toml.template").read_text(
             encoding="utf-8"
         )
 
@@ -474,10 +480,27 @@ class PromptReminderContractTest(unittest.TestCase):
         self.assertIn(PROMPT_REMINDER, handlers[0]["command"])
         self.assertIn(PROMPT_REMINDER, handlers[0]["command_windows"])
 
+    def test_global_rules_accept_sources_in_any_language(self) -> None:
+        """Never let the language of a source count against it."""
+        instructions = read("setup-claude/instructions/global.md")
+
+        self.assertIn("never a problem, whatever that language is", instructions)
+        self.assertIn("judge it only by quality and relevance", instructions)
+        self.assertNotIn("english material", instructions)
+        self.assertIn("only when the user asked for a specific one", instructions)
+
+    def test_global_rules_reject_hypothetical_personal_advice(self) -> None:
+        """State advice with its reason and keep the first person for facts."""
+        instructions = read("setup-claude/instructions/global.md")
+
+        for phrase in ("i would", "i'd go with", "eu deixaria", "eu escolheria", "prefiro"):
+            self.assertIn(phrase, instructions)
+        self.assertIn("keep the first person for actions taken", instructions)
+
     def test_antigravity_hook_template_runs_the_reminder_script(self) -> None:
         """Register the reminder script on the PreInvocation event."""
         hooks = json.loads(
-            (ROOT / "configs" / "antigravity" / "hooks.json").read_text(encoding="utf-8")
+            (ROOT / "setup-antigravity" / "configs" / "hooks.json").read_text(encoding="utf-8")
         )
 
         self.assertEqual(list(hooks), ["global-instructions-reminder"])
@@ -496,7 +519,7 @@ class PromptReminderContractTest(unittest.TestCase):
             subprocess.CompletedProcess: Captured exit code and output.
         """
         return subprocess.run(
-            [sys.executable, "-I", str(ROOT / "configs" / "antigravity" / "prompt_reminder.py")],
+            [sys.executable, "-I", str(ROOT / "setup-antigravity" / "configs" / "prompt_reminder.py")],
             input=stdin_text,
             capture_output=True,
             text=True,
@@ -512,7 +535,12 @@ class PromptReminderContractTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0)
         self.assertEqual(
             json.loads(first.stdout),
-            {"injectSteps": [{"ephemeralMessage": PROMPT_REMINDER}]},
+            # Antigravity appends its subagent rule to the shared reminder.
+            {"injectSteps": [{"ephemeralMessage": PROMPT_REMINDER + (
+                " subagents: pass invoke_subagent a model by name, search and logs=Gemini Helium (Low), "
+                "default=Gemini Helium (Medium), multi-file edits or tests=Gemini Helium (High), "
+                "hard review=Gemini Neon (Medium), if unavailable=inherit, never set model in agent files."
+            )}]},
         )
         self.assertEqual(later.returncode, 0)
         self.assertEqual(later.stdout, "")

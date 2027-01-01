@@ -71,8 +71,6 @@ func TestPlainHelpHasExactHierarchyAndWrapping(t *testing.T) {
 		"    Browse, run, or download bundled macros.\n" +
 		"  tb prompts\n" +
 		"    Copy or download bundled agent prompts.\n" +
-		"  tb search\n" +
-		"    Browse and search the bundled Markdown guides.\n" +
 		"  tb <tool> [arguments...]\n" +
 		"    Run one supported catalog tool directly, forwarding its arguments.\n" +
 		"  tb update\n" +
@@ -135,7 +133,7 @@ func TestHelpRendersRequirementsBrightRedOrPlainAndWrapsThem(t *testing.T) {
 }
 
 func TestHelpOmitsRequiresLineForCommandWithoutRequirements(t *testing.T) {
-	catalog := Catalog{Commands: []Command{{Name: "install-gh", Category: "Tools", Description: "Description.", Visibility: "list", Protocol: "builtin", Environments: []string{"linux-native"}}}}
+	catalog := Catalog{Commands: []Command{{Name: "install-stress-gpu", Category: "Tools", Description: "Description.", Visibility: "list", Protocol: "builtin", Environments: []string{"linux-native"}}}}
 	help := RenderHelp(FilteredCommands(catalog, "linux-native", true), "1.2.3", 72, false)
 	if strings.Contains(help, "Requires:") {
 		t.Fatalf("help = %q", help)

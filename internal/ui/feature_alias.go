@@ -4,8 +4,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/MatheusFS-dev/my-toolbox/internal/features/macros"
 	"github.com/MatheusFS-dev/my-toolbox/internal/features/prompts"
-	"github.com/MatheusFS-dev/my-toolbox/internal/features/search"
 	"github.com/MatheusFS-dev/my-toolbox/internal/protocol"
+	"github.com/MatheusFS-dev/my-toolbox/internal/text"
 )
 
 type Question = protocol.Question
@@ -13,13 +13,7 @@ type Option = protocol.Option
 
 var ErrCancelled = protocol.ErrCancelled
 
-type Article = search.Article
-type articleResult = search.ArticleResult
-
-func searchArticles(articles []Article, query string) []articleResult {
-	return search.SearchArticles(articles, query)
-}
-func normalizeText(text string) string { return search.NormalizeText(text) }
+func normalizeText(value string) string { return text.NormalizeText(value) }
 
 type Macro = macros.Macro
 type MacroSelection = macros.MacroSelection

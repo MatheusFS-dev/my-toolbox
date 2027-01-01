@@ -2,6 +2,7 @@
 
 import builtins
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -19,26 +20,34 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 if sys.platform.startswith("linux"):
     PLATFORM_NAME = "linux"
     OTHER_PLATFORM_NAME = "windows"
-    PLATFORM_SCRIPT_ROOT = REPOSITORY_ROOT / "scripts" / "linux" / "python3"
-    OTHER_PLATFORM_SCRIPT_ROOT = REPOSITORY_ROOT / "scripts" / "windows"
+    PLATFORM_SCRIPTS = Path("scripts", "linux", "python3")
+    OTHER_PLATFORM_SCRIPTS = Path("scripts", "windows")
     HOME_ENVIRONMENT_VARIABLE = "HOME"
     OTHER_PLATFORM_ERROR = "Windows installer requires Windows."
 elif sys.platform == "win32":
     PLATFORM_NAME = "windows"
     OTHER_PLATFORM_NAME = "linux"
-    PLATFORM_SCRIPT_ROOT = REPOSITORY_ROOT / "scripts" / "windows"
-    OTHER_PLATFORM_SCRIPT_ROOT = REPOSITORY_ROOT / "scripts" / "linux" / "python3"
+    PLATFORM_SCRIPTS = Path("scripts", "windows")
+    OTHER_PLATFORM_SCRIPTS = Path("scripts", "linux", "python3")
     HOME_ENVIRONMENT_VARIABLE = "USERPROFILE"
     OTHER_PLATFORM_ERROR = "Linux installer requires Linux."
 else:
     raise RuntimeError("Installer tests require Linux or Windows.")
 
+
+
+def installer_path(scripts: Path, name: str) -> Path:
+    """Return one installer in its self-contained setup folder."""
+    setup = "." if name == "project" else "setup-" + name
+    return REPOSITORY_ROOT / setup / scripts / f"install_{name}.py"
+
+
 INSTALLER_PATHS = {
-    name: PLATFORM_SCRIPT_ROOT / f"install_{name}.py"
+    name: installer_path(PLATFORM_SCRIPTS, name)
     for name in ("codex", "claude", "antigravity", "project")
 }
 OTHER_INSTALLER_PATHS = {
-    name: OTHER_PLATFORM_SCRIPT_ROOT / f"install_{name}.py"
+    name: installer_path(OTHER_PLATFORM_SCRIPTS, name)
     for name in ("codex", "claude", "antigravity", "project")
 }
 
@@ -104,6 +113,12 @@ ANTIGRAVITY_INSTALLER = load_installer("antigravity")
 PROJECT_INSTALLER = load_installer("project")
 
 
+def install(module, template_root: Path, home: Path, output_function) -> None:
+    """Write one agent setup the way the shared script does after confirmation."""
+    _, write = module.prepare(template_root, home, output_function)
+    write()
+
+
 def prompt_answers(*answers: str):
     """Build a deterministic prompt callable for one installer interaction.
 
@@ -138,13 +153,11 @@ def prompt_answers(*answers: str):
     return respond
 
 
-def create_template(template_root: Path, include_profile: bool = True) -> None:
+def create_template(template_root: Path) -> None:
     """Create a minimal valid installer template inside a temporary directory.
 
     Args:
         template_root: Empty directory that receives the fixture source tree.
-        include_profile: When true, add a `maestro.config.toml` source profile;
-            when false, create no optional Codex profile.
 
     Returns:
         None: The fixture directory is populated with valid required sources.
@@ -153,43 +166,29 @@ def create_template(template_root: Path, include_profile: bool = True) -> None:
         OSError: If a fixture source cannot be created or written.
     """
     (template_root / "instructions").mkdir()
-    (template_root / "configs" / "codex").mkdir(parents=True)
-    (template_root / "configs" / "claude").mkdir(parents=True)
-    (template_root / "configs" / "antigravity").mkdir(parents=True)
-    (template_root / "configs" / "statusline").mkdir(parents=True)
+    (template_root / "configs").mkdir()
     (template_root / "project").mkdir()
-    (template_root / "skills" / "first-skill").mkdir(parents=True)
-    (template_root / "skills" / "second-skill").mkdir(parents=True)
+    # Skills are shared: they sit beside the setup folder, not inside it.
+    skills_root = template_root.parent / "skills"
+    (skills_root / "first-skill").mkdir(parents=True, exist_ok=True)
+    (skills_root / "second-skill").mkdir(parents=True, exist_ok=True)
     (template_root / "instructions" / "global.md").write_text(
         "# Canonical instructions\n\nUse evidence.\n",
         encoding="utf-8",
     )
-    (template_root / "instructions" / "maestro.md").write_text(
-        "Delegate implementation to the local worker.\n",
-        encoding="utf-8",
-    )
-    (template_root / "configs" / "codex" / "config.toml.template").write_text(
+    (template_root / "configs" / "config.toml.template").write_text(
         "developer_instructions = '''{{GLOBAL_INSTRUCTIONS}}'''\nmodel = 'test'\n",
         encoding="utf-8",
     )
-    if include_profile:
-        (template_root / "configs" / "codex" / "maestro.config.toml").write_text(
-            "developer_instructions = '''{{MAESTRO_INSTRUCTIONS}}'''\n",
-            encoding="utf-8",
-        )
-        (template_root / "configs" / "codex" / "maestro_guard.py").write_text(
-            "#!/usr/bin/env python3\n",
-            encoding="utf-8",
-        )
-    (template_root / "configs" / "claude" / "settings.json").write_text(
+    (template_root / "configs" / "settings.json").write_text(
         "{\"model\": \"test\"}\n",
         encoding="utf-8",
     )
-    (template_root / "configs" / "antigravity" / "settings.json").write_text(
+    (template_root / "configs" / "settings.json").write_text(
         "{\"verbosity\": \"low\"}\n",
         encoding="utf-8",
     )
-    (template_root / "configs" / "antigravity" / "hooks.json").write_text(
+    (template_root / "configs" / "hooks.json").write_text(
         json.dumps(
             {
                 "global-instructions-reminder": {
@@ -201,18 +200,18 @@ def create_template(template_root: Path, include_profile: bool = True) -> None:
         ),
         encoding="utf-8",
     )
-    (template_root / "configs" / "antigravity" / "prompt_reminder.py").write_text(
+    (template_root / "configs" / "prompt_reminder.py").write_text(
         "#!/usr/bin/env python3\n",
         encoding="utf-8",
     )
-    (template_root / "configs" / "statusline" / "statusline.py").write_text(
+    (template_root / "configs" / "statusline.py").write_text(
         "#!/usr/bin/env python3\n",
         encoding="utf-8",
     )
     (template_root / "project" / "AGENTS.md").write_text("Project rules\n", encoding="utf-8")
     (template_root / "project" / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
     for name in ("first-skill", "second-skill"):
-        (template_root / "skills" / name / "SKILL.md").write_text(
+        (skills_root / name / "SKILL.md").write_text(
             f"# {name}\n",
             encoding="utf-8",
         )
@@ -268,7 +267,7 @@ class InstallTemplateTest(unittest.TestCase):
         Raises:
             None.
         """
-        config_path = self.template_root / "configs" / "codex" / "config.toml.template"
+        config_path = self.template_root / "configs" / "config.toml.template"
         config_path.write_text("model = 'test'\n", encoding="utf-8")
         with self.assertRaisesRegex(RuntimeError, "exactly one"):
             CODEX_INSTALLER.validate_sources(self.template_root)
@@ -297,7 +296,7 @@ class InstallTemplateTest(unittest.TestCase):
         self.assertEqual(fallback_installer.tomllib.__version__, "2.2.1")
         self.assertEqual(
             Path(fallback_installer.tomllib.__file__).resolve(),
-            (PLATFORM_SCRIPT_ROOT / "_vendor" / "tomli" / "__init__.py").resolve(),
+            (installer_path(PLATFORM_SCRIPTS, "codex").parent / "_vendor" / "tomli" / "__init__.py").resolve(),
         )
 
     def test_codex_fallback_parses_valid_rendered_config(self) -> None:
@@ -334,43 +333,34 @@ class InstallTemplateTest(unittest.TestCase):
             None.
         """
         fallback_installer = load_codex_without_tomllib()
-        config_path = self.template_root / "configs" / "codex" / "config.toml.template"
+        config_path = self.template_root / "configs" / "config.toml.template"
         config_path.write_text(
             "developer_instructions = '''{{GLOBAL_INSTRUCTIONS}}'''\nbroken = [\n",
             encoding="utf-8",
         )
 
         with self.assertRaisesRegex(RuntimeError, "invalid TOML"):
-            fallback_installer.install_global_codex(
-                self.template_root,
-                self.home_root,
-                prompt_answers(),
-                self.output.append,
+            fallback_installer.prepare(
+                self.template_root, self.home_root, self.output.append
             )
 
         self.assertEqual(list(self.home_root.iterdir()), [])
 
-    def test_codex_renders_single_source_and_copies_selected_profile_and_skills(self) -> None:
+    def test_codex_renders_single_source_and_copies_skills(self) -> None:
         """Render global instructions once into Codex and copy all skills.
 
         Args:
             None.
 
         Returns:
-            None: Assertions verify TOML rendering, selected profile mapping,
+            None: Assertions verify TOML rendering, destination mapping,
             and complete source-skill installation.
 
         Raises:
             None.
         """
-        installed = CODEX_INSTALLER.install_global_codex(
-            self.template_root,
-            self.home_root,
-            prompt_answers("maestro"),
-            self.output.append,
-        )
+        install(CODEX_INSTALLER, self.template_root, self.home_root, self.output.append)
 
-        self.assertTrue(installed)
         config_path = self.home_root / ".codex" / "config.toml"
         config_text = config_path.read_text(encoding="utf-8")
         self.assertIn("# Canonical instructions", config_text)
@@ -379,47 +369,34 @@ class InstallTemplateTest(unittest.TestCase):
             CODEX_INSTALLER.tomllib.loads(config_text)["developer_instructions"],
             "# Canonical instructions\n\nUse evidence.\n",
         )
-        self.assertTrue((self.home_root / ".codex" / "maestro.config.toml").is_file())
         self.assertEqual(
             sorted(path.name for path in (self.home_root / ".codex" / "skills").iterdir()),
             ["first-skill", "second-skill"],
         )
 
-    def test_codex_blank_profile_selection_installs_documented_default(self) -> None:
-        """Install the Maestro profile when the profile answer is blank."""
-        prompts = []
+    def test_setups_install_no_maestro_files(self) -> None:
+        """Keep Maestro out of every shipped agent setup."""
+        for setup, installer in (
+            ("setup-codex", CODEX_INSTALLER),
+            ("setup-claude", CLAUDE_INSTALLER),
+            ("setup-antigravity", ANTIGRAVITY_INSTALLER),
+        ):
+            install(installer, REPOSITORY_ROOT / setup, self.home_root, self.output.append)
 
-        def answer(prompt: str) -> str:
-            prompts.append(prompt)
-            return ""
+        installed = [path.relative_to(self.home_root).as_posix() for path in self.home_root.rglob("*")]
+        self.assertEqual([path for path in installed if "maestro" in path.lower()], [])
+        self.assertNotIn("maestro", "\n".join(self.output).lower())
 
-        installed = CODEX_INSTALLER.install_global_codex(
-            self.template_root,
-            self.home_root,
-            answer,
-            self.output.append,
+    def test_project_setup_rejects_opencode(self) -> None:
+        """Reject the removed OpenCode project format and ask again."""
+        answers = iter(("opencode", "codex"))
+
+        selected = PROJECT_INSTALLER.prompt_project_tools(
+            lambda _: next(answers), self.output.append
         )
 
-        self.assertTrue(installed)
-        self.assertTrue((self.home_root / ".codex" / "maestro.config.toml").is_file())
-        self.assertIn("default: maestro", prompts[0])
-
-    def test_codex_profile_selection_retries_invalid_input(self) -> None:
-        """Warn and repeat the profile question until its value is valid."""
-        prompts = []
-        answers = iter(("unknown", "maestro"))
-
-        def answer(prompt: str) -> str:
-            prompts.append(prompt)
-            return next(answers)
-
-        selected = CODEX_INSTALLER.prompt_codex_profiles(
-            self.template_root, answer, self.output.append
-        )
-
-        self.assertEqual([path.name for path in selected], ["maestro.config.toml"])
-        self.assertEqual(len(prompts), 2)
-        self.assertIn("Unknown Codex profile", self.output[0])
+        self.assertEqual(selected, {"codex"})
+        self.assertIn("Unknown project tool", self.output[0])
 
     def test_project_path_and_tool_selection_retry_invalid_input(self) -> None:
         """Warn and repeat project path and format prompts before continuing."""
@@ -464,22 +441,8 @@ class InstallTemplateTest(unittest.TestCase):
         Raises:
             None.
         """
-        self.assertTrue(
-            CLAUDE_INSTALLER.install_global_claude(
-                self.template_root,
-                self.home_root,
-                prompt_answers(),
-                self.output.append,
-            )
-        )
-        self.assertTrue(
-            ANTIGRAVITY_INSTALLER.install_global_antigravity(
-                self.template_root,
-                self.home_root,
-                prompt_answers(),
-                self.output.append,
-            )
-        )
+        install(CLAUDE_INSTALLER, self.template_root, self.home_root, self.output.append)
+        install(ANTIGRAVITY_INSTALLER, self.template_root, self.home_root, self.output.append)
         self.assertEqual(
             (self.home_root / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"),
             (self.template_root / "instructions" / "global.md").read_text(encoding="utf-8"),
@@ -508,21 +471,9 @@ class InstallTemplateTest(unittest.TestCase):
             (self.home_root / ".gemini" / "antigravity-cli" / "skills" / "second-skill").is_dir()
         )
 
-    def install_antigravity(self, *answers: str) -> bool:
-        """Run the Antigravity installer against the fixture template.
-
-        Args:
-            *answers: Responses for conflict prompts, empty for the defaults.
-
-        Returns:
-            bool: Installer result for the fixture home directory.
-        """
-        return ANTIGRAVITY_INSTALLER.install_global_antigravity(
-            self.template_root,
-            self.home_root,
-            prompt_answers(*answers),
-            self.output.append,
-        )
+    def install_antigravity(self) -> None:
+        """Write the Antigravity setup from the fixture template."""
+        install(ANTIGRAVITY_INSTALLER, self.template_root, self.home_root, self.output.append)
 
     def test_antigravity_merges_reminder_hook_and_keeps_other_hooks(self) -> None:
         """Add only the managed hook key to the shared global hooks file."""
@@ -531,9 +482,9 @@ class InstallTemplateTest(unittest.TestCase):
         other_hooks = {"other-tool": {"Stop": [{"type": "command", "command": "keep"}]}}
         hooks_path.write_text(json.dumps(other_hooks), encoding="utf-8")
 
-        self.assertTrue(self.install_antigravity())
-        # The second run finds managed files and accepts replacement and no backup.
-        self.assertTrue(self.install_antigravity("", ""))
+        self.install_antigravity()
+        # The second run replaces the managed files.
+        self.install_antigravity()
 
         merged = json.loads(hooks_path.read_text(encoding="utf-8"))
         self.assertEqual(merged["other-tool"], other_hooks["other-tool"])
@@ -551,7 +502,7 @@ class InstallTemplateTest(unittest.TestCase):
 
     def test_antigravity_creates_hooks_file_when_missing(self) -> None:
         """Create the global hooks file when no other tool has created it."""
-        self.assertTrue(self.install_antigravity())
+        self.install_antigravity()
 
         hooks_path = self.home_root / ".gemini" / "config" / "hooks.json"
         merged = json.loads(hooks_path.read_text(encoding="utf-8"))
@@ -568,6 +519,60 @@ class InstallTemplateTest(unittest.TestCase):
 
         self.assertEqual(hooks_path.read_text(encoding="utf-8"), "{not json")
         self.assertFalse((self.home_root / ".gemini" / "GEMINI.md").exists())
+
+    def run_project(self, *answers: str):
+        """Run the project installer with terminal output and return it and the output."""
+        stream = io.StringIO()
+        spec = importlib.util.spec_from_file_location(
+            "project_output", REPOSITORY_ROOT / "scripts" / "toolbox_output.py"
+        )
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        output = helper.TerminalOutput(
+            "copy-default-agents-files", stream, lambda: "15:29:49", False
+        )
+        replies = iter(answers)
+        with mock.patch.object(builtins, "input", lambda prompt="": next(replies, "")):
+            installed = PROJECT_INSTALLER.install_project(
+                self.template_root,
+                input_function=output.input_function,
+                output_function=output.status,
+                warn_function=output.warn_list,
+            )
+        return installed, stream.getvalue()
+
+    def test_project_lists_replaced_files(self) -> None:
+        """Name the existing files in one warning before the question."""
+        target_root = self.root / "existing-project"
+        target_root.mkdir()
+        (target_root / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+        (target_root / "CLAUDE.md").write_text("mine\n", encoding="utf-8")
+
+        installed, output = self.run_project(str(target_root), "", "", "", "n")
+
+        self.assertFalse(installed)
+        self.assertIn(
+            "[15:29:49 copy-default-agents-files WARN] These files will be replaced:\n"
+            "\tAGENTS.md, CLAUDE.md\n"
+            "[15:29:49 copy-default-agents-files PROMPT] Replace them? [Y/n] (default: Y):\n",
+            output,
+        )
+        self.assertIn("no files were changed", output)
+        self.assertEqual((target_root / "AGENTS.md").read_text(encoding="utf-8"), "mine\n")
+
+    def test_project_creates_no_backup(self) -> None:
+        """Replace on Enter without a backup copy."""
+        target_root = self.root / "replaced-project"
+        target_root.mkdir()
+        (target_root / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+
+        installed, output = self.run_project(str(target_root), "codex", "", "", "")
+
+        self.assertTrue(installed)
+        self.assertEqual(
+            (target_root / "AGENTS.md").read_text(encoding="utf-8"), "Project rules\n"
+        )
+        self.assertEqual([path.name for path in target_root.iterdir() if ".backup-" in path.name], [])
 
     def test_project_selection_matrix_and_gitignore_idempotence(self) -> None:
         """Install only the selected project files and avoid ignore duplicates.
@@ -672,82 +677,6 @@ class InstallTemplateTest(unittest.TestCase):
                 )
                 self.assertEqual(actual_lines, expected_lines)
 
-    def test_conflict_cancellation_and_optional_backups(self) -> None:
-        """Leave conflicts untouched on cancellation and back them up on consent.
-
-        Args:
-            None.
-
-        Returns:
-            None: Assertions verify both confirmation paths before replacement.
-
-        Raises:
-            None.
-        """
-        claude_root = self.home_root / ".claude"
-        claude_root.mkdir()
-        instruction_path = claude_root / "CLAUDE.md"
-        instruction_path.write_text("keep this\n", encoding="utf-8")
-
-        cancelled = CLAUDE_INSTALLER.install_global_claude(
-            self.template_root,
-            self.home_root,
-            prompt_answers("no"),
-            self.output.append,
-        )
-        self.assertFalse(cancelled)
-        self.assertEqual(instruction_path.read_text(encoding="utf-8"), "keep this\n")
-
-        installed = CLAUDE_INSTALLER.install_global_claude(
-            self.template_root,
-            self.home_root,
-            prompt_answers("yes", "yes"),
-            self.output.append,
-        )
-        self.assertTrue(installed)
-        self.assertEqual(
-            instruction_path.read_text(encoding="utf-8"),
-            (self.template_root / "instructions" / "global.md").read_text(encoding="utf-8"),
-        )
-        backups = list(claude_root.glob("CLAUDE.md.backup-*"))
-        self.assertEqual(len(backups), 1)
-        self.assertEqual(backups[0].read_text(encoding="utf-8"), "keep this\n")
-
-    def test_conflict_prompts_retry_invalid_answers_and_apply_defaults(self) -> None:
-        """Retry invalid input, default replacement to yes, and backups to no."""
-        claude_root = self.home_root / ".claude"
-        claude_root.mkdir()
-        instruction_path = claude_root / "CLAUDE.md"
-        instruction_path.write_text("replace this\n", encoding="utf-8")
-        answers = iter(("b", "", ""))
-        prompts = []
-
-        def answer(prompt: str) -> str:
-            prompts.append(prompt)
-            return next(answers)
-
-        installed = CLAUDE_INSTALLER.install_global_claude(
-            self.template_root,
-            self.home_root,
-            answer,
-            self.output.append,
-        )
-
-        self.assertTrue(installed)
-        self.assertEqual(
-            instruction_path.read_text(encoding="utf-8"),
-            (self.template_root / "instructions" / "global.md").read_text(
-                encoding="utf-8"
-            ),
-        )
-        self.assertEqual(list(claude_root.glob("CLAUDE.md.backup-*")), [])
-        self.assertEqual(prompts, [
-            "Replace all listed paths? [Y/n]: ",
-            "Replace all listed paths? [Y/n]: ",
-            "Create backups of conflicting paths? [y/N]: ",
-        ])
-        self.assertIn("Enter yes, y, no, n, or press Enter for yes.", self.output)
-
     def test_project_blank_answers_use_documented_defaults(self) -> None:
         """Use current directory, all agents, and documented ignore defaults."""
         target_root = self.root / "default-project"
@@ -795,42 +724,37 @@ class InstallTemplateTest(unittest.TestCase):
         """
         cases = (
             (
-                CODEX_INSTALLER.install_global_codex,
-                ("",),
-                ("configs/claude", "configs/antigravity", "project"),
+                CODEX_INSTALLER,
+                ("configs/settings.json", "configs/statusline.py", "project"),
                 ".codex/config.toml",
             ),
             (
-                CLAUDE_INSTALLER.install_global_claude,
-                (),
-                ("configs/codex", "configs/antigravity", "project"),
+                CLAUDE_INSTALLER,
+                ("configs/config.toml.template", "configs/hooks.json", "project"),
                 ".claude/CLAUDE.md",
             ),
             (
-                ANTIGRAVITY_INSTALLER.install_global_antigravity,
-                (),
-                ("configs/codex", "configs/claude", "project"),
+                ANTIGRAVITY_INSTALLER,
+                ("configs/config.toml.template", "project"),
                 ".gemini/GEMINI.md",
             ),
         )
-        for index, (installer, answers, removed_paths, destination) in enumerate(cases):
+        for index, (installer, removed_paths, destination) in enumerate(cases):
             with self.subTest(destination=destination):
                 template_root = self.root / f"isolated-template-{index}"
                 template_root.mkdir()
                 create_template(template_root)
                 for relative_path in removed_paths:
-                    shutil.rmtree(template_root / relative_path)
+                    removed = template_root / relative_path
+                    if removed.is_dir():
+                        shutil.rmtree(removed)
+                    else:
+                        removed.unlink()
                 home_root = self.root / f"isolated-home-{index}"
                 home_root.mkdir()
 
-                installed = installer(
-                    template_root,
-                    home_root,
-                    prompt_answers(*answers),
-                    self.output.append,
-                )
+                install(installer, template_root, home_root, self.output.append)
 
-                self.assertTrue(installed)
                 self.assertTrue((home_root / destination).exists())
 
         project_template_root = self.root / "isolated-template-project"
@@ -838,7 +762,7 @@ class InstallTemplateTest(unittest.TestCase):
         create_template(project_template_root)
         shutil.rmtree(project_template_root / "instructions")
         shutil.rmtree(project_template_root / "configs")
-        shutil.rmtree(project_template_root / "skills")
+        shutil.rmtree(project_template_root.parent / "skills")
         target_root = self.root / "isolated-project"
         target_root.mkdir()
 
@@ -874,7 +798,7 @@ class InstallTemplateTest(unittest.TestCase):
                 template_root = self.root / f"invalid-template-{index}"
                 template_root.mkdir()
                 create_template(template_root)
-                settings_path = template_root / "configs" / config_name / "settings.json"
+                settings_path = template_root / "configs" / "settings.json"
                 settings_path.write_text("not json\n", encoding="utf-8")
 
                 with self.assertRaisesRegex(RuntimeError, "Invalid JSON source"):
@@ -907,24 +831,19 @@ class InstallTemplateTest(unittest.TestCase):
         smoke_home.mkdir()
         environment = os.environ.copy()
         environment[HOME_ENVIRONMENT_VARIABLE] = str(smoke_home)
-        commands = (
-            ("codex", "\n"),
-            ("claude", "\n"),
-            ("antigravity", "\n"),
+        # Hide any real agent, so the smoke run never installs or changes one.
+        environment.update(PATH="", LOCALAPPDATA=str(smoke_home))
+        result = subprocess.run(
+            [sys.executable, str(REPOSITORY_ROOT / "scripts" / "install_agents.py")],
+            input="n\nn\nn\n",
+            text=True,
+            capture_output=True,
+            env=environment,
+            cwd=REPOSITORY_ROOT,
+            timeout=30,
+            check=False,
         )
-        for name, input_text in commands:
-            with self.subTest(name=name):
-                result = subprocess.run(
-                    [sys.executable, str(INSTALLER_PATHS[name])],
-                    input=input_text,
-                    text=True,
-                    capture_output=True,
-                    env=environment,
-                    cwd=REPOSITORY_ROOT,
-                    timeout=10,
-                    check=False,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
         target_root = self.root / "smoke-project"
         target_root.mkdir()
@@ -964,18 +883,255 @@ class InstallTemplateTest(unittest.TestCase):
         environment = os.environ.copy()
         environment[HOME_ENVIRONMENT_VARIABLE] = str(wrong_home)
 
-        for name, installer_path in OTHER_INSTALLER_PATHS.items():
+        for name in ("codex", "claude", "antigravity"):
             with self.subTest(name=name):
-                result = subprocess.run(
-                    [sys.executable, str(installer_path)],
-                    text=True,
-                    capture_output=True,
-                    env=environment,
-                    cwd=REPOSITORY_ROOT,
-                    timeout=10,
-                    check=False,
-                )
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(OTHER_PLATFORM_ERROR, result.stderr)
+                path = OTHER_INSTALLER_PATHS[name]
+                spec = importlib.util.spec_from_file_location(f"other_installer_{name}", path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                with self.assertRaisesRegex(RuntimeError, OTHER_PLATFORM_ERROR):
+                    module.prepare(REPOSITORY_ROOT / f"setup-{name}", wrong_home, self.output.append)
+
+        result = subprocess.run(
+            [sys.executable, str(OTHER_INSTALLER_PATHS["project"])],
+            text=True,
+            capture_output=True,
+            env=environment,
+            cwd=REPOSITORY_ROOT,
+            timeout=10,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(OTHER_PLATFORM_ERROR, result.stderr)
 
         self.assertEqual(list(wrong_home.iterdir()), [])
+
+
+class SharedSetupTest(unittest.TestCase):
+    """Drive `scripts/install_agents.py` on a copy of the setups with two skills."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.template = self.root / "template"
+        for folder in ("scripts", "setup-codex", "setup-claude", "setup-antigravity"):
+            shutil.copytree(REPOSITORY_ROOT / folder, self.template / folder)
+        for name in ("first-skill", "second-skill"):
+            skill = self.template / "skills" / name
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text(name, encoding="utf-8")
+        self.home = self.root / "home"
+        self.home.mkdir()
+        spec = importlib.util.spec_from_file_location(
+            "shared_install_agents", self.template / "scripts" / "install_agents.py"
+        )
+        self.shared = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.shared)
+
+    def run_setup(self, names, answers=(), agent_clis=None):
+        """Run the shared setup and return its result, output, and questions asked."""
+        stream = io.StringIO()
+        output = self.shared.TerminalOutput("setup-agents", stream, lambda: "15:29:49", False)
+        replies = iter(answers)
+        asked = []
+
+        def answer(prompt=""):
+            asked.append(prompt)
+            return next(replies, "")
+
+        with mock.patch.object(builtins, "input", answer):
+            result = self.shared.setup_agents(
+                list(names), self.home, output, PLATFORM_NAME, agent_clis or {}
+            )
+        return result, stream.getvalue(), asked
+
+    def snapshot(self):
+        """Return every file under the home directory with its bytes."""
+        return {
+            path.relative_to(self.home).as_posix(): path.read_bytes()
+            for path in self.home.rglob("*")
+            if path.is_file()
+        }
+
+    def run_script(self, arguments, input_text):
+        """Run the entry script with an empty PATH and a temporary home."""
+        environment = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home),
+                           LOCALAPPDATA=str(self.home), PATH="")
+        return subprocess.run(
+            [sys.executable, str(self.template / "scripts" / "install_agents.py"), *arguments],
+            input=input_text, text=True, capture_output=True, env=environment,
+            cwd=self.root, timeout=30, check=False,
+        )
+
+    def test_setup_lists_replaced_paths_by_agent(self) -> None:
+        self.run_setup([])
+
+        installed, output, asked = self.run_setup([])
+
+        self.assertTrue(installed)
+        self.assertEqual(len(asked), 1)
+        prefix = "[15:29:49 setup-agents "
+        self.assertEqual(output, "\n".join((
+            "",
+            prefix + "WARN] These files and folders will be replaced:",
+            "\tClaude",
+            "\t\t.claude/: CLAUDE.md, settings.json, statusline.py",
+            "\t\t.claude/skills/: first-skill, second-skill",
+            "\tCodex",
+            "\t\t.codex/: config.toml",
+            "\t\t.codex/skills/: first-skill, second-skill",
+            "\tAntigravity",
+            "\t\t.gemini/: GEMINI.md",
+            "\t\t.gemini/antigravity-cli/: prompt_reminder.py, settings.json, statusline.py",
+            "\t\t.gemini/antigravity-cli/skills/: first-skill, second-skill",
+            prefix + "PROMPT] Replace them? [Y/n] (default: Y):",
+            prefix + "INFO] Setting up Claude...",
+            prefix + "INFO] Setting up Codex...",
+            prefix + "INFO] Setting up Antigravity...",
+            prefix + "INFO] Merged the reminder hook into .gemini/config/hooks.json.",
+            prefix + "SUCCESS] Installed Claude, Codex, and Antigravity.",
+            "",
+        )))
+
+    def test_setup_on_a_clean_home_asks_nothing(self) -> None:
+        installed, output, asked = self.run_setup([])
+
+        self.assertTrue(installed)
+        self.assertEqual(asked, [])
+        self.assertNotIn("WARN", output)
+
+    def test_declining_changes_no_agent(self) -> None:
+        self.assertEqual(self.run_script([], "n\nn\nn\n").returncode, 0)
+        for relative in (".claude/CLAUDE.md", ".codex/config.toml", ".gemini/GEMINI.md"):
+            (self.home / relative).write_text("# mine\n", encoding="utf-8")
+        before = self.snapshot()
+
+        result = self.run_script([], "n\nn\nn\nn\n")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("no files were changed", result.stdout)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_invalid_answer_is_asked_again(self) -> None:
+        self.run_setup([])
+
+        installed, output, asked = self.run_setup([], answers=("maybe", "n"))
+
+        self.assertFalse(installed)
+        self.assertEqual(len(asked), 2)
+        self.assertIn("Enter yes, y, no, n, or press Enter for yes.", output)
+
+    def test_only_the_chosen_agents_are_touched(self) -> None:
+        installed, output, _ = self.run_setup(["codex"])
+
+        self.assertTrue(installed)
+        self.assertEqual(sorted(path.name for path in self.home.iterdir()), [".codex"])
+        self.assertNotIn("Claude", output)
+        self.assertIn("Installed Codex.", output)
+
+    def test_invalid_hooks_file_stops_every_agent_before_writing(self) -> None:
+        hooks_path = self.home / ".gemini" / "config" / "hooks.json"
+        hooks_path.parent.mkdir(parents=True)
+        hooks_path.write_text("{not json", encoding="utf-8")
+
+        with self.assertRaisesRegex(RuntimeError, "Invalid JSON hooks file"):
+            self.run_setup([])
+
+        self.assertEqual(self.snapshot(), {".gemini/config/hooks.json": b"{not json"})
+
+    def write_home(self, relative: str, content: str) -> None:
+        """Create one existing file in the home directory."""
+        path = self.home / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def test_invalid_codex_config_stops_every_agent_before_writing(self) -> None:
+        cases = (
+            '[plugins."a@b"]\nenabled = tru\n',
+            '[plugins."a@b"]\n\n[plugins."a@b"]\n',
+        )
+        for content in cases:
+            with self.subTest(content=content):
+                self.write_home(".codex/config.toml", content)
+
+                with self.assertRaisesRegex(RuntimeError, "Invalid TOML in existing file"):
+                    self.run_setup([])
+
+                self.assertEqual(list(self.snapshot()), [".codex/config.toml"])
+
+    def test_codex_plugin_headers_written_another_way_are_kept_once(self) -> None:
+        name = "superpowers@openai-curated"
+        headers = (
+            f'[plugins."{name}"] # mine',
+            f"[plugins.'{name}']",
+            f'  [ plugins."{name}" ]',
+        )
+        for header in headers:
+            with self.subTest(header=header):
+                self.write_home(".codex/config.toml", header + "\nenabled = false\n")
+
+                installed, _, _ = self.run_setup(["codex"])
+
+                self.assertTrue(installed)
+                written = (self.home / ".codex" / "config.toml").read_text(encoding="utf-8")
+                parsed = CODEX_INSTALLER.tomllib.loads(written)
+                self.assertFalse(parsed["plugins"][name]["enabled"])
+
+    def test_invalid_claude_settings_stops_every_agent_before_writing(self) -> None:
+        for content in ('{"enabledPlugins": {"a": true},}', '["not an object"]'):
+            with self.subTest(content=content):
+                self.write_home(".claude/settings.json", content)
+
+                with self.assertRaisesRegex(RuntimeError, "Invalid JSON settings file"):
+                    self.run_setup([])
+
+                self.assertEqual(
+                    self.snapshot(), {".claude/settings.json": content.encode("utf-8")}
+                )
+
+    def test_empty_claude_settings_is_replaced(self) -> None:
+        self.write_home(".claude/settings.json", "\n")
+
+        installed, _, _ = self.run_setup(["claude"])
+
+        self.assertTrue(installed)
+
+    def test_enter_replaces_and_creates_no_backup(self) -> None:
+        self.run_setup([])
+        instructions = self.home / ".claude" / "CLAUDE.md"
+        instructions.write_text("mine\n", encoding="utf-8")
+
+        installed, _, _ = self.run_setup([], answers=("",))
+
+        self.assertTrue(installed)
+        self.assertNotEqual(instructions.read_text(encoding="utf-8"), "mine\n")
+        self.assertEqual([path for path in self.home.rglob("*") if ".backup-" in path.name], [])
+
+    def test_failed_agent_install_stops_before_writing(self) -> None:
+        class FailingCli:
+            def ensure_installed(self, confirm, output_function):
+                raise RuntimeError("Could not install Codex")
+
+        with self.assertRaisesRegex(RuntimeError, "Could not install"):
+            self.run_setup([], agent_clis={"codex": FailingCli()})
+
+        self.assertEqual(self.snapshot(), {})
+
+    def test_no_arguments_sets_up_all_agents(self) -> None:
+        result = self.run_script([], "n\nn\nn\n")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Checking installer inputs and destinations...", result.stdout)
+        self.assertIn("Installed Claude, Codex, and Antigravity.", result.stdout)
+
+    def test_unknown_agent_name_fails(self) -> None:
+        result = self.run_script(["cursor"], "")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Unknown agent: cursor", result.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/MatheusFS-dev/my-toolbox/internal/catalog"
+	"github.com/MatheusFS-dev/my-toolbox/internal/protocol"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,10 +16,6 @@ import (
 
 type unusedBuiltins struct{}
 
-func (unusedBuiltins) SkipReason(string) (string, error) {
-	return "", nil
-}
-
 func (unusedBuiltins) Run(string, []string) error {
 	return nil
 }
@@ -28,9 +25,9 @@ func TestInteractiveCatalogCommandIsReadyWithoutDefaultArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command, exists := catalog.Find("setup-agents-codex")
+	command, exists := catalog.Find("copy-default-agents-files")
 	if !exists {
-		t.Fatal("setup-agents-codex is missing")
+		t.Fatal("copy-default-agents-files is missing")
 	}
 	executor := ProcessExecutor{Builtins: unusedBuiltins{}}
 	response, err := executor.Questions(command, map[string]any{}, nil)
@@ -60,28 +57,6 @@ func TestPreflightAggregatesMissingCapabilitiesWithExactRemediation(t *testing.T
 		if !strings.Contains(err.Error(), text) {
 			t.Fatalf("Preflight() error = %q, want containing %q", err, text)
 		}
-	}
-}
-
-func TestPreflightRequiresExactPython27TomlFallback(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake Python executable is a POSIX shell script")
-	}
-	bin := t.TempDir()
-	python := filepath.Join(bin, "python2.7")
-	script := "#!/bin/sh\ncase \"$*\" in *toml*) exit 1;; *) exit 0;; esac\n"
-	if err := os.WriteFile(python, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-	command := Command{
-		Name: "workspace", Protocol: "interactive-python", Environments: []string{"linux-native"},
-		Entrypoints: map[string][]string{"linux-amd64": {"python-script", "python3.py", "python2.py"}},
-	}
-	executor := ProcessExecutor{Platform: "linux-amd64", Environment: "linux-native", Builtins: unusedBuiltins{}}
-	err := executor.Preflight(command)
-	if err == nil || !strings.Contains(err.Error(), "Python 3.9+, or Python 2.7 with toml==0.10.2") {
-		t.Fatalf("Preflight() error = %v", err)
 	}
 }
 
@@ -266,8 +241,8 @@ func TestInteractiveCommandSelectsPlatformInterpreterAndFallbackScript(t *testin
 	}
 	root := t.TempDir()
 	bin := t.TempDir()
-	interpreter := []byte("#!/bin/sh\nprintf 'arguments=%s\\n' \"$*\"\n")
-	for _, name := range []string{"python2.7", "py"} {
+	interpreter := []byte("#!/bin/sh\n[ \"$1\" = -c ] && exit 0\n[ \"$2\" = -c ] && exit 0\nprintf 'arguments=%s\\n' \"$*\"\n")
+	for _, name := range []string{"python3", "py"} {
 		if err := os.WriteFile(filepath.Join(bin, name), interpreter, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -281,7 +256,7 @@ func TestInteractiveCommandSelectsPlatformInterpreterAndFallbackScript(t *testin
 		platform string
 		want     string
 	}{
-		{name: "Linux Python 2.7 fallback", platform: "linux-amd64", want: filepath.Join(root, "script.py") + "\n"},
+		{name: "Linux python3", platform: "linux-amd64", want: filepath.Join(root, "script.py") + "\n"},
 		{name: "Windows py launcher", platform: "windows-amd64", want: "-3 " + filepath.Join(root, "windows.py") + "\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -310,15 +285,27 @@ func TestSelectPythonPrefersSupportedPython3OnLinux(t *testing.T) {
 	}
 	bin := t.TempDir()
 	writePythonProbe(t, bin, "python3", 3, 9)
-	writePythonProbe(t, bin, "python2.7", 2, 7)
 	t.Setenv("PATH", bin)
 
-	interpreter, scriptIndex, err := selectPython("linux-amd64", []string{"python-script", "python3.py", "python2.py"})
+	interpreter, err := selectPython("linux-amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if interpreter[0] != filepath.Join(bin, "python3") || len(interpreter) != 1 || scriptIndex != 1 {
-		t.Fatalf("selectPython() = %v, %d, want supported Python 3", interpreter, scriptIndex)
+	if interpreter[0] != filepath.Join(bin, "python3") || len(interpreter) != 1 {
+		t.Fatalf("selectPython() = %v, want supported Python 3", interpreter)
+	}
+}
+
+func TestSelectPythonIgnoresPython27(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake Python interpreters are POSIX shell scripts")
+	}
+	bin := t.TempDir()
+	writePythonProbe(t, bin, "python2.7", 2, 7)
+	t.Setenv("PATH", bin)
+
+	if interpreter, err := selectPython("linux-amd64"); err == nil {
+		t.Fatalf("selectPython() = %v, want Python 2.7 rejected", interpreter)
 	}
 }
 
@@ -330,8 +317,8 @@ func TestSelectPythonRejectsPython38(t *testing.T) {
 	writePythonProbe(t, bin, "python3", 3, 8)
 	t.Setenv("PATH", bin)
 
-	_, _, err := selectPython("linux-amd64", []string{"python-script", "python3.py", "python2.py"})
-	if err == nil || !strings.Contains(err.Error(), "Python 3.9 or newer, or Python 2.7") {
+	_, err := selectPython("linux-amd64")
+	if err == nil || !strings.Contains(err.Error(), "install Python 3.9 or newer") {
 		t.Fatalf("selectPython() error = %v, want Python 3.8 rejected", err)
 	}
 }
@@ -344,8 +331,8 @@ func TestSelectPythonReportsAcceptedLinuxVersions(t *testing.T) {
 	writePythonProbe(t, bin, "python3", 3, 8)
 	t.Setenv("PATH", bin)
 
-	_, _, err := selectPython("linux-amd64", []string{"python-script", "python3.py", "python2.py"})
-	if err == nil || !strings.Contains(err.Error(), "Python 3.9 or newer, or Python 2.7") {
+	_, err := selectPython("linux-amd64")
+	if err == nil || !strings.Contains(err.Error(), "install Python 3.9 or newer") {
 		t.Fatalf("selectPython() error = %v, want accepted Linux versions", err)
 	}
 }
@@ -358,12 +345,12 @@ func TestSelectPythonAcceptsPython39OnWindows(t *testing.T) {
 	writePythonProbe(t, bin, "py", 3, 9)
 	t.Setenv("PATH", bin)
 
-	interpreter, scriptIndex, err := selectPython("windows-amd64", []string{"python-script", "windows.py"})
+	interpreter, err := selectPython("windows-amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if interpreter[0] != filepath.Join(bin, "py") || !reflect.DeepEqual(interpreter[1:], []string{"-3"}) || scriptIndex != 1 {
-		t.Fatalf("selectPython() = %v, %d, want Windows Python 3.9", interpreter, scriptIndex)
+	if interpreter[0] != filepath.Join(bin, "py") || !reflect.DeepEqual(interpreter[1:], []string{"-3"}) {
+		t.Fatalf("selectPython() = %v, want Windows Python 3.9", interpreter)
 	}
 }
 
@@ -376,7 +363,7 @@ func TestSelectPythonReportsPython39RequirementOnWindows(t *testing.T) {
 	writePythonProbe(t, bin, "python", 3, 8)
 	t.Setenv("PATH", bin)
 
-	_, _, err := selectPython("windows-amd64", []string{"python-script", "windows.py"})
+	_, err := selectPython("windows-amd64")
 	if err == nil || !strings.Contains(err.Error(), "Python 3.9 or newer") {
 		t.Fatalf("selectPython() error = %v, want Windows Python 3.9 requirement", err)
 	}
@@ -442,5 +429,114 @@ func TestOverleafSyncRejectsArguments(t *testing.T) {
 	err := executor.Run(Command{Name: "overleaf-sync"}, nil, []string{"extra"})
 	if err == nil || err.Error() != "overleaf-sync does not accept arguments" {
 		t.Fatalf("Run() error = %v", err)
+	}
+}
+
+func TestSetupAgentsAsksForAgentsWithAllChecked(t *testing.T) {
+	catalog, err := catalog.LoadCatalogFile("../../assets/payload/commands.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, exists := catalog.Find("setup-agents")
+	if !exists {
+		t.Fatal("setup-agents is missing")
+	}
+	response, err := ProcessExecutor{Builtins: unusedBuiltins{}}.Questions(command, map[string]any{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &Question{
+		ID:    "agents",
+		Type:  "multiple",
+		Title: "Which agents do you want to set up?",
+		Options: []protocol.Option{
+			{Value: "claude", Label: "Claude"},
+			{Value: "codex", Label: "Codex"},
+			{Value: "antigravity", Label: "Antigravity"},
+		},
+		Default:  []any{"claude", "codex", "antigravity"},
+		Required: questionRequired(true),
+	}
+	if response.Status != "question" || !reflect.DeepEqual(response.Question, want) {
+		t.Fatalf("response = %#v, question = %#v", response, response.Question)
+	}
+	response, err = ProcessExecutor{Builtins: unusedBuiltins{}}.Questions(command, map[string]any{"agents": []string{"codex"}}, nil)
+	if err != nil || response.Status != "ready" {
+		t.Fatalf("response = %#v, error = %v", response, err)
+	}
+}
+
+func TestSetupAgentsPassesTheChosenAgents(t *testing.T) {
+	root := t.TempDir()
+	script := "import sys\nprint(','.join(sys.argv[1:]))\n"
+	if err := os.WriteFile(filepath.Join(root, "install_agents.py"), []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	platform := runtime.GOOS + "-amd64"
+	command := Command{
+		Name: "setup-agents", Protocol: "interactive-python",
+		Entrypoints: map[string][]string{platform: {"python-script", "install_agents.py"}},
+	}
+	stdout := &bytes.Buffer{}
+	executor := ProcessExecutor{
+		Root: root, Platform: platform, Builtins: unusedBuiltins{},
+		Input: strings.NewReader(""), Output: stdout, Error: io.Discard,
+	}
+	if err := executor.Run(command, map[string]any{"agents": []string{"codex", "claude"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "claude,codex" {
+		t.Fatalf("script arguments = %q, want claude,codex", got)
+	}
+	for _, answers := range []map[string]any{{}, {"agents": []string{}}, {"agents": []string{"cursor"}}} {
+		if err := executor.Run(command, answers, nil); err == nil {
+			t.Fatalf("Run(%v) succeeded", answers)
+		}
+	}
+}
+
+type recordingBuiltins struct {
+	name      string
+	arguments []string
+}
+
+func (builtins *recordingBuiltins) Run(name string, arguments []string) error {
+	builtins.name, builtins.arguments = name, arguments
+	return nil
+}
+
+func TestInstallSuperpowersAsksForAgentsWithAllChecked(t *testing.T) {
+	catalog, err := catalog.LoadCatalogFile("../../assets/payload/commands.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, exists := catalog.Find("install-superpowers")
+	if !exists {
+		t.Fatal("install-superpowers is missing")
+	}
+	response, err := ProcessExecutor{Builtins: unusedBuiltins{}}.Questions(command, map[string]any{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	question := response.Question
+	if response.Status != "question" || question.Type != "multiple" || question.Title != "Which agents should get Superpowers?" ||
+		!reflect.DeepEqual(question.Options, agentOptions) || len(question.Options) != 3 ||
+		!reflect.DeepEqual(question.Default, []any{"claude", "codex", "antigravity"}) || !*question.Required {
+		t.Fatalf("response = %#v, question = %#v", response, question)
+	}
+}
+
+func TestInstallSuperpowersPassesTheChosenAgents(t *testing.T) {
+	builtins := &recordingBuiltins{}
+	command := Command{Name: "install-superpowers", Protocol: "builtin"}
+	executor := ProcessExecutor{Builtins: builtins}
+	if err := executor.Run(command, map[string]any{"agents": []string{"codex", "claude"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if builtins.name != "install-superpowers" || !reflect.DeepEqual(builtins.arguments, []string{"claude", "codex"}) {
+		t.Fatalf("builtin = %q %q", builtins.name, builtins.arguments)
+	}
+	if err := executor.Run(command, map[string]any{}, nil); err == nil {
+		t.Fatal("Run without an answer succeeded")
 	}
 }

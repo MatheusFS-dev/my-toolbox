@@ -35,8 +35,7 @@ show_path_guide() {
 }
 
 case "$(uname -s):$(uname -m)" in
-    Linux:x86_64) rust_target=x86_64-unknown-linux-musl ;;
-    Linux:aarch64) rust_target=aarch64-unknown-linux-musl ;;
+    Linux:x86_64|Linux:aarch64) ;;
     *) fail 'Local installation supports Linux x64 and ARM64, including WSL.' ;;
 esac
 
@@ -57,9 +56,15 @@ if [ -z "$base_version" ] || [ "$base_version" = 0.0.0 ]; then
     if resolve_latest_tag 2>/dev/null; then
         base_version=${release_tag#v}
     else
-        tb_warn 'Could not resolve the latest release; using 0.0.0 as the local version base.'
+        tb_warn "Could not resolve the latest release; using $(tr -d '[:space:]' < "$repo_root/tooling/release/minimum-version") as the local version base."
         base_version=0.0.0
     fi
+fi
+# A local build is never numbered below the release floor: install.sh refuses
+# to install over a 2.x version.
+floor=$(tr -d '[:space:]' < "$repo_root/tooling/release/minimum-version")
+if [ "${base_version%%.*}" -lt "${floor%%.*}" ]; then
+    base_version=$floor
 fi
 version="$base_version-local.$(date -u +%Y%m%d%H%M%S)"
 version_root=$versions_root/$version
@@ -74,60 +79,10 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-tb_info 'Checking the local source and bundled Markdown reader...'
-mkdir -p "$stage/libexec"
-reader=${TOOLBOX_READER:-}
-if [ -z "$reader" ] && [ -n "$current" ] && [ -x "$versions_root/$current/libexec/tb-markdown-reader" ]; then
-    reader=$versions_root/$current/libexec/tb-markdown-reader
-fi
-# Downloads the prebuilt reader from the latest release.
-download_release_reader() {
-    repository=MatheusFS-dev/my-toolbox
-    case "$(uname -m)" in
-        x86_64) archive=toolbox-linux-amd64.tar.gz ;;
-        aarch64) archive=toolbox-linux-arm64.tar.gz ;;
-        *) return 1 ;;
-    esac
-    resolve_latest_tag || return 1
-    tb_info "Downloading $archive from release $release_tag..."
-    download_root=$(mktemp -d)
-    base_url=https://github.com/$repository/releases/download/$release_tag
-    if curl -fsSL -o "$download_root/$archive" "$base_url/$archive" &&
-        curl -fsSL -o "$download_root/$archive.sha256" "$base_url/$archive.sha256" &&
-        tb_info 'Verifying the download checksum...' &&
-        (cd "$download_root" && sha256sum -c "$archive.sha256" >/dev/null) &&
-        tb_info 'Extracting the Markdown reader...' &&
-        tar -xzf "$download_root/$archive" -C "$download_root" libexec/tb-markdown-reader &&
-        [ -f "$download_root/libexec/tb-markdown-reader" ] && [ ! -L "$download_root/libexec/tb-markdown-reader" ] &&
-        cp "$download_root/libexec/tb-markdown-reader" "$1" &&
-        chmod 755 "$1"; then
-        rm -rf -- "$download_root"
-        return 0
-    fi
-    rm -rf -- "$download_root"
-    return 1
-}
-
-if [ -n "$reader" ]; then
-    cp "$reader" "$stage/libexec/tb-markdown-reader"
-elif [ "${TOOLBOX_BUILD_READER:-}" != 1 ]; then
-    tb_info 'No installed reader found. Using the prebuilt reader from the latest release (set TOOLBOX_BUILD_READER=1 to build from source).'
-    download_release_reader "$stage/libexec/tb-markdown-reader" || fail 'Could not download the prebuilt Markdown reader. Set TOOLBOX_BUILD_READER=1 to build it from source instead.'
-else
-    command -v cargo >/dev/null 2>&1 || fail 'Cargo is required to build the bundled Markdown reader.'
-    tb_info 'Building the bundled Markdown reader from source...'
-    "$repo_root/tooling/reader/build-markdown-reader.sh" "$rust_target" "$stage" || fail 'Markdown reader build failed; the active version was not changed.'
-fi
-"$stage/libexec/tb-markdown-reader" --tb-self-check >/dev/null || fail 'Markdown reader self-check failed; the active version was not changed.'
-cp "$repo_root/assets/reader/fork-markdown-reader/LICENSE" "$stage/libexec/tb-markdown-reader-LICENSE"
-
 tb_info 'Building and staging the local toolbox...'
 cp "$repo_root/assets/payload/commands.json" "$stage/commands.json"
 cp -R "$repo_root/assets/payload/completions" "$stage/completions"
 tar -C "$repo_root/assets/payload" --exclude='*/.git' --exclude='*/__pycache__' -cf - packages | tar -C "$stage" -xf -
-tb_info 'Building the bundled local LLM application...'
-(cd "$repo_root/assets/payload/packages/opencode_local_llm" && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$stage/libexec/tb-local-llm" ./cmd/tb-local-llm) || fail 'Local LLM application build failed; the active version was not changed.'
-cp "$repo_root/assets/payload/packages/opencode_local_llm/src/models.json" "$stage/libexec/models.json"
 printf '%s\n' "$version" > "$stage/version.txt"
 (cd "$repo_root" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$stage/tb" ./cmd/tb) || fail 'Go build failed; the active version was not changed.'
 "$stage/tb" help >/dev/null || fail 'Local toolbox smoke test failed; the active version was not changed.'
@@ -140,6 +95,7 @@ if [ ! -e "$wrapper" ]; then
 #!/bin/sh
 set -eu
 data_root="${XDG_DATA_HOME:-$HOME/.local/share}/my-toolbox"
+current=
 IFS= read -r current < "$data_root/current.txt"
 exec "$data_root/versions/$current/tb" "$@"
 SH

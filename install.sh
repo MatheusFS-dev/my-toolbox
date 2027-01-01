@@ -655,6 +655,16 @@ printf '%s\n' \
 start_stage 1 prerequisites
 verify_prerequisites || exit 1
 acquire_transaction_lock
+# Version 3 dropped commands and the setup layout of 2.x and does not migrate.
+if [ -f "$current_file" ]; then
+    installed_version=$(sed -n '1p' "$current_file")
+    case "${installed_version%%.*}" in
+        0|1|2)
+            printf 'my-toolbox 3.0.0 is incompatible with the installed version %s. Run "tb uninstall", then install again.\n' "$installed_version" >&2
+            exit 1
+            ;;
+    esac
+fi
 if [ "$update_mode" = 1 ]; then
     [ -n "$expected_version" ] || { printf 'TOOLBOX_EXPECTED_VERSION is required for updates.\n' >&2; exit 1; }
     if [ ! -f "$current_file" ] || [ ! -f "$wrapper_path" ]; then
@@ -736,23 +746,16 @@ mkdir -p "$versions_root"
 staging_payload=$(mktemp -d "$versions_root/.install-$version.XXXXXX")
 tar -xzf "$temporary_root/$archive" -C "$staging_payload"
 for required in tb commands.json version.txt \
-    libexec/tb-markdown-reader \
-    packages/macros/autohotkey/press_key_after_x_ms.ahk \
-    packages/macros/autohotkey/press_key_after_x_ms.json \
     packages/macros/autohotkey/paste_screenshot_path.ahk \
     packages/macros/autohotkey/paste_screenshot_path.json \
     completions/_tb \
     completions/tb.bash \
     completions/tb.ps1 \
-    packages/agent-workspace-template/scripts/linux/python3/install_codex.py \
-    packages/agent-workspace-template/scripts/linux/python3/install_claude.py \
-    packages/agent-workspace-template/scripts/linux/python3/install_antigravity.py \
+    packages/agent-workspace-template/scripts/install_agents.py \
+    packages/agent-workspace-template/setup-codex/scripts/linux/python3/install_codex.py \
+    packages/agent-workspace-template/setup-claude/scripts/linux/python3/install_claude.py \
+    packages/agent-workspace-template/setup-antigravity/scripts/linux/python3/install_antigravity.py \
     packages/agent-workspace-template/scripts/linux/python3/install_project.py \
-    packages/agent-workspace-template/scripts/linux/python2/install_codex.py \
-    packages/agent-workspace-template/scripts/linux/python2/install_claude.py \
-    packages/agent-workspace-template/scripts/linux/python2/install_antigravity.py \
-    packages/agent-workspace-template/scripts/linux/python2/install_project.py \
-    packages/agent-workspace-template/scripts/linux/python2/requirements.txt \
     packages/scripts/terminal/alacritty/setup_alacritty.sh \
     packages/scripts/terminal/kitty/setup_kitty.sh \
     packages/scripts/terminal/wsl/setup_wsl.sh \
@@ -770,25 +773,10 @@ for required in tb commands.json version.txt \
         exit 1
     }
 done
-[ -d "$staging_payload/packages/search/articles" ] || {
-    printf 'Downloaded payload is missing packages/search/articles.\n' >&2
-    exit 1
-}
 [ "$(sed -n '1p' "$staging_payload/version.txt")" = "$version" ] || {
     printf 'Downloaded payload version does not match release %s.\n' "$version" >&2
     exit 1
 }
-staged_reader="$staging_payload/libexec/tb-markdown-reader"
-if [ ! -d "$staging_payload/libexec" ] || [ -L "$staging_payload/libexec" ] ||
-    [ ! -f "$staged_reader" ] || [ -L "$staged_reader" ]; then
-    printf 'Downloaded payload has an unsafe bundled reader path.\n' >&2
-    exit 1
-fi
-chmod 755 "$staged_reader"
-if ! "$staged_reader" --tb-self-check; then
-    printf 'Bundled Markdown reader self-check failed.\n' >&2
-    exit 1
-fi
 complete_stage
 
 start_stage 6 installation

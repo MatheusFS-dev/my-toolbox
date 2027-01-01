@@ -135,8 +135,8 @@ or fabricate names, profile links, or avatar URLs.
 SVG that is readable on dark and light GitHub themes. Do not write or edit the
 SVG files by hand.
 
-1. Write `assets/readme/content.json` in the target project, using
-   [the template content file](template/assets/readme/content.json) as the
+1. Write `docs/assets/content.json` in the target project, using
+   [the template content file](template/docs/assets/content.json) as the
    format. Include only the sections this README uses. The script header
    documents every field.
 2. From the project root, run `python3 <skill folder>/scripts/build_assets.py`.

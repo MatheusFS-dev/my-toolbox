@@ -130,7 +130,7 @@ func (model promptModel) View() tea.View {
 		}
 		body += "\n\n" + pointerCopy + "Copy\n" + pointerDownload + "Download"
 	}
-	return tea.NewView(title + "\n" + model.input.View() + "\n\n" + body + "\n" + footer)
+	return tea.NewView(title + "\n" + model.input.View() + "\n\n" + body + "\n\n" + footer)
 }
 
 func (model *promptModel) resize(width, height int) {
@@ -138,9 +138,9 @@ func (model *promptModel) resize(width, height int) {
 	model.height = max(1, height)
 	model.input.SetWidth(max(1, model.width-2))
 	model.viewport.SetWidth(model.width)
-	reserved := 5
+	reserved := 6
 	if model.modal {
-		reserved = 9
+		reserved = 10
 	}
 	model.viewport.SetHeight(max(1, model.height-reserved))
 }

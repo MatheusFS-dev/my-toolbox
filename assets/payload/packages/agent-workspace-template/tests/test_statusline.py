@@ -11,7 +11,7 @@ import unittest
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-FORMATTER_PATH = REPOSITORY_ROOT / "configs" / "statusline" / "statusline.py"
+FORMATTER_PATH = REPOSITORY_ROOT / "setup-claude" / "configs" / "statusline.py"
 
 AGY_QUOTA = {
     "3p-5h": {"remaining_fraction": 1, "reset_in_seconds": 0},

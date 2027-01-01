@@ -16,15 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  markdown-reader:
-    uses: ./.github/workflows/markdown-reader.yml
-    with:
-      toolbox_sha: ${{ inputs.toolbox_sha }}
-    permissions:
-      contents: read
-
   release:
-    needs: markdown-reader
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,14 +56,12 @@ jobs:
           python -m unittest discover -s assets/payload/packages/agent-workspace-template/tests -v
           PYTHONPATH=assets/payload python -m unittest discover -s assets/payload/packages/others/tests -v
           sh tooling/local-install/install_test.sh
-          sh tooling/checks/cronjob_test.sh
           bash tooling/checks/terminal-setup_test.sh
           bash tooling/checks/toggle-nopasswd-sudo_test.sh
           bash tooling/checks/desktop-utils_test.sh
           bash tooling/checks/gpu-isolation_test.sh
           python3 tooling/checks/mount_drive_test.py
           sh tooling/release/build-release_test.sh
-          sh tooling/reader/build-markdown-reader_test.sh
       - name: Reject an already released commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,23 +85,12 @@ jobs:
           export TOOLBOX_RELEASE_MINIMUM_VERSION
           VERSION=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sh tooling/release/next-release-version.sh)
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: reader-*
-          path: reader-artifacts
-          merge-multiple: true
-      - name: Assemble native reader payloads
-        run: |
-          mkdir readers
-          for platform in linux-amd64 linux-arm64 windows-amd64; do
-            tar -xf "reader-artifacts/reader-$platform.tar" -C readers
-          done
       - name: Build release archives
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           chmod +x tooling/release/build-release.sh
-          tooling/release/build-release.sh "$VERSION" dist readers
+          tooling/release/build-release.sh "$VERSION" dist
       - name: Publish exact commit
         env:
           GH_TOKEN: ${{ github.token }}

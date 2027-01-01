@@ -10,36 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  reader-changes:
-    runs-on: ubuntu-latest
-    outputs:
-      changed: ${{ steps.check.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Check whether reader files changed
-        id: check
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ] || [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ]; then
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --name-only "$BASE_SHA" HEAD -- assets/reader/ tooling/reader/ .github/workflows/markdown-reader.yml |
-              grep -q .; then
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'changed=false' >> "$GITHUB_OUTPUT"
-          fi
-
-  markdown-reader:
-    needs: reader-changes
-    if: needs.reader-changes.outputs.changed == 'true'
-    uses: ./.github/workflows/markdown-reader.yml
-
   test:
     strategy:
       fail-fast: false
@@ -74,20 +44,19 @@ jobs:
       - run: python tooling/checks/output_contract_audit.py
       - run: python -m unittest discover -s assets/payload/packages/agent-workspace-template/tests -v
       - name: Compile agent workspace installers
-        run: python -m compileall -q assets/payload/packages/agent-workspace-template/scripts/linux/python3 assets/payload/packages/agent-workspace-template/scripts/windows
+        run: python -m compileall -q assets/payload/packages/agent-workspace-template/scripts assets/payload/packages/agent-workspace-template/setup-codex/scripts assets/payload/packages/agent-workspace-template/setup-claude/scripts assets/payload/packages/agent-workspace-template/setup-antigravity/scripts
       - name: Run agent workspace installer doctests
         working-directory: assets/payload/packages/agent-workspace-template
         run: >
           python -m doctest
-          scripts/linux/python3/install_codex.py
-          scripts/linux/python3/install_claude.py
-          scripts/linux/python3/install_antigravity.py
-          scripts/linux/python3/install_opencode.py
+          setup-codex/scripts/linux/python3/install_codex.py
+          setup-claude/scripts/linux/python3/install_claude.py
+          setup-antigravity/scripts/linux/python3/install_antigravity.py
+          scripts/install_agents.py
           scripts/linux/python3/install_project.py
-          scripts/windows/install_codex.py
-          scripts/windows/install_claude.py
-          scripts/windows/install_antigravity.py
-          scripts/windows/install_opencode.py
+          setup-codex/scripts/windows/install_codex.py
+          setup-claude/scripts/windows/install_claude.py
+          setup-antigravity/scripts/windows/install_antigravity.py
           scripts/windows/install_project.py
       - if: runner.os == 'Linux'
         env:
@@ -114,7 +83,7 @@ jobs:
         run: |
           $PowerShellFiles = @(
             Get-ChildItem assets/payload/packages/scripts -Recurse -Filter *.ps1
-            Get-Item install.ps1, assets/payload/completions/tb.ps1, tooling/local-install/install_test.ps1, tooling/checks/completion_test.ps1, tooling/checks/terminal-hotkey_test.ps1, tooling/checks/wsl-shift-enter_test.ps1, tooling/reader/build-markdown-reader.ps1, tooling/reader/build-markdown-reader-checks.ps1, tooling/reader/build-markdown-reader_test.ps1, tooling/reader/download-release-reader.ps1, tooling/reader/download-release-reader_test.ps1, tooling/reader/ensure-rust-toolchain.ps1, install-local.ps1, tooling/checks/windows-prompt_test.ps1
+            Get-Item install.ps1, assets/payload/completions/tb.ps1, tooling/local-install/install_test.ps1, tooling/checks/completion_test.ps1, tooling/checks/terminal-hotkey_test.ps1, tooling/checks/wsl-shift-enter_test.ps1, install-local.ps1, tooling/checks/windows-prompt_test.ps1
           )
           $PowerShellFiles | ForEach-Object {
             $Errors = $null
@@ -127,13 +96,11 @@ jobs:
           & ./tooling/local-install/install_test.ps1
           & ./tooling/checks/terminal-hotkey_test.ps1
           & ./tooling/checks/wsl-shift-enter_test.ps1
-          & ./tooling/reader/build-markdown-reader_test.ps1
-          & ./tooling/reader/download-release-reader_test.ps1
           & ./tooling/checks/windows-prompt_test.ps1
       - if: runner.os == 'Windows'
         shell: powershell
         run: |
-          foreach ($Path in @('install.ps1', 'assets/payload/completions/tb.ps1', 'tooling/local-install/install_test.ps1', 'tooling/checks/completion_test.ps1', 'tooling/checks/terminal-hotkey_test.ps1', 'tooling/checks/wsl-shift-enter_test.ps1', 'tooling/reader/build-markdown-reader.ps1', 'tooling/reader/build-markdown-reader-checks.ps1', 'tooling/reader/build-markdown-reader_test.ps1', 'tooling/reader/download-release-reader.ps1', 'tooling/reader/download-release-reader_test.ps1', 'tooling/reader/ensure-rust-toolchain.ps1', 'install-local.ps1', 'tooling/checks/windows-prompt_test.ps1')) {
+          foreach ($Path in @('install.ps1', 'assets/payload/completions/tb.ps1', 'tooling/local-install/install_test.ps1', 'tooling/checks/completion_test.ps1', 'tooling/checks/terminal-hotkey_test.ps1', 'tooling/checks/wsl-shift-enter_test.ps1', 'install-local.ps1', 'tooling/checks/windows-prompt_test.ps1')) {
             $Errors = $null
             [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $Path), [ref]$null, [ref]$Errors)
             if ($Errors.Count -gt 0) {
@@ -144,27 +111,7 @@ jobs:
           & ./tooling/local-install/install_test.ps1
           & ./tooling/checks/terminal-hotkey_test.ps1
           & ./tooling/checks/wsl-shift-enter_test.ps1
-          & ./tooling/reader/build-markdown-reader_test.ps1
-          & ./tooling/reader/download-release-reader_test.ps1
           & ./tooling/checks/windows-prompt_test.ps1
-
-  python2-syntax:
-    runs-on: ubuntu-latest
-    container: python:2.7-buster
-    steps:
-      - uses: actions/checkout@v4
-      - run: pip install -r assets/payload/packages/agent-workspace-template/scripts/linux/python2/requirements.txt
-      - run: python assets/payload/packages/agent-workspace-template/tests/python2_toolbox_adapter_test.py
-      - name: Compile Python 2 installer scripts
-        working-directory: assets/payload/packages/agent-workspace-template
-        run: >
-          python -m py_compile
-          scripts/linux/python2/install_codex.py
-          scripts/linux/python2/install_claude.py
-          scripts/linux/python2/install_antigravity.py
-          scripts/linux/python2/install_opencode.py
-          scripts/linux/python2/install_project.py
-          scripts/linux/python2/toolbox_adapter.py
 
   shell:
     runs-on: ubuntu-latest
@@ -183,11 +130,8 @@ jobs:
       - run: sh tooling/release/build-release_test.sh
       - run: sh tooling/release/release_test.sh
       - run: sh tooling/checks/no-submodules_test.sh
-      - run: sh tooling/reader/build-markdown-reader_test.sh
       - run: sh tooling/local-install/install_test.sh
       - run: sh tooling/checks/completion_test.sh
-      - run: sh tooling/checks/cronjob_test.sh
-      - run: shellcheck assets/payload/packages/macros/cronjob/codex_hi.sh tooling/checks/cronjob_test.sh
       - run: bash tooling/checks/terminal-setup_test.sh
       - run: bash tooling/checks/toggle-nopasswd-sudo_test.sh
       - run: bash tooling/checks/desktop-utils_test.sh
@@ -195,4 +139,4 @@ jobs:
       - run: python3 tooling/checks/mount_drive_test.py
       - run: bash -n assets/payload/completions/tb.bash
       - run: zsh -n assets/payload/completions/_tb
-      - run: shellcheck install.sh assets/payload/completions/tb.bash assets/payload/packages/scripts/utils/isolate_gpu.sh assets/payload/packages/scripts/utils/toggle_nopasswd_sudo.sh tooling/release/build-release.sh tooling/release/build-release_test.sh tooling/release/release.sh tooling/release/release-version-lib.sh tooling/release/release_test.sh tooling/checks/no-submodules_test.sh tooling/reader/build-markdown-reader.sh tooling/reader/build-markdown-reader_test.sh tooling/checks/completion_test.sh tooling/checks/gpu-isolation_test.sh tooling/local-install/install_test.sh tooling/checks/terminal-setup_test.sh tooling/checks/toggle-nopasswd-sudo_test.sh tooling/testdata/go tooling/testdata/reader tooling/testdata/reader-build/cargo tooling/testdata/reader-build/readelf
+      - run: shellcheck install.sh assets/payload/completions/tb.bash assets/payload/packages/scripts/utils/isolate_gpu.sh assets/payload/packages/scripts/utils/toggle_nopasswd_sudo.sh tooling/release/build-release.sh tooling/release/build-release_test.sh tooling/release/release.sh tooling/release/release-version-lib.sh tooling/release/release_test.sh tooling/checks/no-submodules_test.sh tooling/checks/completion_test.sh tooling/checks/gpu-isolation_test.sh tooling/local-install/install_test.sh tooling/checks/terminal-setup_test.sh tooling/checks/toggle-nopasswd-sudo_test.sh tooling/testdata/go

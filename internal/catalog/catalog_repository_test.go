@@ -3,142 +3,10 @@ package catalog
 import (
 	"crypto/sha256"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 )
-
-func TestREADMERequirementLinesMatchResolvedRepositoryCatalog(t *testing.T) {
-	catalog, err := LoadCatalogFile("../../assets/payload/commands.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	content, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(string(content), "\n")
-	for _, command := range catalog.Commands {
-		bullet := "- `" + command.Name + "`"
-		lineIndex := -1
-		for index, line := range lines {
-			if strings.HasPrefix(line, bullet) {
-				lineIndex = index
-				break
-			}
-		}
-		if lineIndex < 0 {
-			t.Fatalf("README is missing catalog entry %s", command.Name)
-		}
-		expected, err := expectedREADMERequirementLine(command)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if expected == "" {
-			if lineIndex+1 < len(lines) && strings.HasPrefix(lines[lineIndex+1], "  Requires:") {
-				t.Fatalf("README gives %s a requirement line, want none", command.Name)
-			}
-			continue
-		}
-		if lineIndex+1 >= len(lines) || !strings.HasPrefix(lines[lineIndex+1], "  Requires:") {
-			t.Fatalf("README is missing requirement line after %s", command.Name)
-		}
-		documented := documentedREADMERequirement(lines[lineIndex+1])
-		if documented != expected {
-			t.Fatalf("README requirement for %s = %q, want %q", command.Name, documented, expected)
-		}
-	}
-}
-
-func documentedREADMERequirement(line string) string {
-	return strings.ReplaceAll(strings.TrimSuffix(line, "\r"), "`", "")
-}
-
-func TestDocumentedREADMERequirementAcceptsWindowsLineEnding(t *testing.T) {
-	got := documentedREADMERequirement("  Requires: `Bash`.\r")
-	const want = "  Requires: Bash."
-	if got != want {
-		t.Fatalf("documentedREADMERequirement() = %q, want %q", got, want)
-	}
-}
-
-func TestExpectedREADMERequirementLineKeepsLaterEnvironmentRequirements(t *testing.T) {
-	command := Command{
-		Name:         "windows-optional",
-		Protocol:     "builtin",
-		Environments: []string{"linux-native", "windows"},
-		Requirements: map[string][]string{"windows": {"winget"}},
-	}
-	got, err := expectedREADMERequirementLine(command)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const want = "  Requires: WinGet (Windows)."
-	if got != want {
-		t.Fatalf("expectedREADMERequirementLine() = %q, want %q", got, want)
-	}
-}
-
-func expectedREADMERequirementLine(command Command) (string, error) {
-	type requirementGroup struct {
-		text         string
-		environments []string
-	}
-	groups := []requirementGroup{}
-	for _, environment := range command.Environments {
-		capabilities, err := ResolveRequirements(command, environment)
-		if err != nil {
-			return "", err
-		}
-		labels := make([]string, len(capabilities))
-		for index, capability := range capabilities {
-			labels[index] = capability.Label
-		}
-		text := strings.Join(labels, "; ")
-		if text == "" {
-			continue
-		}
-		groupIndex := -1
-		for index := range groups {
-			if groups[index].text == text {
-				groupIndex = index
-				break
-			}
-		}
-		if groupIndex < 0 {
-			groups = append(groups, requirementGroup{text: text, environments: []string{environment}})
-		} else {
-			groups[groupIndex].environments = append(groups[groupIndex].environments, environment)
-		}
-	}
-	if len(groups) == 0 {
-		return "", nil
-	}
-	parts := make([]string, len(groups))
-	for index, group := range groups {
-		parts[index] = group.text
-		if len(groups) > 1 || len(group.environments) != len(command.Environments) {
-			parts[index] += " (" + readmeEnvironmentName(group.environments) + ")"
-		}
-	}
-	return "  Requires: " + strings.Join(parts, "; ") + ".", nil
-}
-
-func readmeEnvironmentName(environments []string) string {
-	if reflect.DeepEqual(environments, []string{"linux-native", "linux-wsl"}) {
-		return "Linux/WSL"
-	}
-	names := make([]string, len(environments))
-	for index, environment := range environments {
-		names[index] = map[string]string{
-			"linux-native": "Linux",
-			"linux-wsl":    "WSL",
-			"windows":      "Windows",
-		}[environment]
-	}
-	return strings.Join(names, "/")
-}
 
 func TestLoadCatalogRejectsInvalidCommands(t *testing.T) {
 	// A broken validator could expose reserved names or platform-incomplete
@@ -200,26 +68,9 @@ func TestRepositoryCatalogPreservesExecutionMetadata(t *testing.T) {
 		}, "|"))
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(signatures, "\n"))))
-	const want = "b0b6d0aef620d1f9a4109c507015a7d6e61744bcb28fde843269c824ce71bf92"
+	const want = "deff4d0da39d814842e47bd27b353a0c383b13388b7d00c97975aa0cdff4d601"
 	if digest != want {
 		t.Fatalf("execution metadata digest = %s, want %s", digest, want)
-	}
-}
-
-func TestRepositoryCatalogDeclaresOpenCodePluginRequirement(t *testing.T) {
-	catalog, err := LoadCatalogFile("../../assets/payload/commands.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	command, exists := catalog.Find("install-superpowers-opencode")
-	if !exists {
-		t.Fatal("OpenCode installer is missing")
-	}
-	for _, environment := range []string{"linux-native", "linux-wsl", "windows"} {
-		capabilities := command.Requirements[environment]
-		if len(capabilities) != 1 || capabilities[0] != "opencode" {
-			t.Fatalf("%s requirements = %v, want [opencode]", environment, capabilities)
-		}
 	}
 }
 
@@ -234,7 +85,7 @@ func TestLoadCatalogRejectsEmptyCategory(t *testing.T) {
 }
 
 func TestLoadCatalogAcceptsInteractivePythonMetadata(t *testing.T) {
-	json := `{"commands":[{"name":"setup","category":"Test","description":"Setup","package":"p","visibility":"direct","protocol":"interactive-python","environments":["linux-native","linux-wsl","windows"],"default_arguments":["--defaults"],"entrypoints":{"linux-amd64":["python-script","python3.py","python2.py"],"linux-arm64":["python-script","python3.py","python2.py"],"windows-amd64":["python-script","windows.py"]}}]}`
+	json := `{"commands":[{"name":"setup","category":"Test","description":"Setup","package":"p","visibility":"direct","protocol":"interactive-python","environments":["linux-native","linux-wsl","windows"],"default_arguments":["--defaults"],"entrypoints":{"linux-amd64":["python-script","python3.py"],"linux-arm64":["python-script","python3.py"],"windows-amd64":["python-script","windows.py"]}}]}`
 	catalog, err := LoadCatalog(strings.NewReader(json))
 	if err != nil {
 		t.Fatal(err)
@@ -262,29 +113,17 @@ func TestRepositoryCatalogUsesApprovedCategoriesAndDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCategories := []string{
-		"Agents Install Tools", "Agents Workspace Setup", "Agents Local Setup", "Base Tools", "Terminal",
-		"System Utilities", "Project Utilities", "Uninstall",
+		"Agents", "Terminal", "Utils", "Uninstall",
 	}
 	wantDescriptions := map[string]string{
-		"install-codex":                   "Install Codex for the current user on Linux or Windows. Skips installation when `codex` is already available.",
-		"install-claude":                  "Install Claude Code for the current user on Linux or Windows. Skips installation when `claude` is already available.",
-		"install-antigravity":             "Install Antigravity for the current user on Linux or Windows. Skips installation when `agy` is already available.",
-		"install-uv":                      "Install uv for the current user on Linux or Windows without changing shell PATH configuration. Skips installation when `uv` is already available.",
-		"install-gh":                      "Download, verify, and install the latest GitHub CLI for the current user. Shows PATH guidance when needed.",
+		"install-superpowers":             "Add the Superpowers plugin to Claude, Codex, or Antigravity. Skips agents that already have it and leaves other plugins unchanged.",
 		"install-stress-gpu":              "Install or repair the NVIDIA stress-gpu application with an isolated virtual environment.",
 		"install-monitor":                 "Install or repair Monitor for the current Linux or WSL user with an isolated supervisor runtime.",
 		"isolate-gpu":                     "Reserve non-desktop NVIDIA GPUs from GDM and Xorg by anchoring the desktop to its active GPU. Supports status, dry-run, apply, and checksum-verified undo.",
 		"uninstall-monitor":               "Remove the toolbox-owned Monitor runtime and launcher while preserving configuration.",
 		"uninstall-stress-gpu":            "Remove the toolbox-owned stress-gpu runtime and launcher.",
-		"install-superpowers-codex":       "Add the Superpowers plugin to Codex. Requires Codex plugin management, skips an existing installation, and leaves other plugins unchanged.",
-		"install-superpowers-claude":      "Add the Superpowers plugin to Claude Code for the current user. Requires plugin management, skips an existing installation, and leaves other plugins unchanged.",
-		"install-superpowers-antigravity": "Add the Superpowers plugin to Antigravity from its GitHub repository. Requires plugin management, skips an existing installation, and leaves other plugins unchanged.",
-		"install-superpowers-opencode":    "Add the Superpowers plugin to OpenCode configuration for the current user. Skips an existing installation and preserves other plugins.",
-		"setup-agents-codex":              "Set up global Codex instructions, configuration, optional profiles, and packaged skills. Shows every conflict before asking whether to replace or back it up.",
-		"setup-agents-claude":             "Set up global Claude Code instructions, settings, and packaged skills. Shows every conflict before asking whether to replace or back it up.",
-		"setup-agents-antigravity":        "Set up global Antigravity instructions, settings, and packaged skills. Shows every conflict before asking whether to replace or back it up.",
-		"setup-agents-opencode":           "Set up global OpenCode instructions, permissions, and packaged skills. Shows every conflict before asking whether to replace or back it up.",
-		"setup-agents-project":            "Add instruction files for selected agents to an existing project. Can update `.gitignore` and back up conflicting managed instruction files.",
+		"setup-agents":             "Set up global instructions, settings, and packaged skills for Claude, Codex, and Antigravity. Lists what will be replaced before asking. Offers to install a missing agent.",
+		"copy-default-agents-files":       "Copy the default AGENTS.md and CLAUDE.md into an existing project. Can update .gitignore. Asks before replacing files.",
 		"setup-alacritty":                 "Build an Alacritty-based terminal setup on Debian or Ubuntu. Choose shell tools, fonts, desktop integrations, and default-terminal options; the existing Alacritty configuration is replaced without a backup.",
 		"setup-kitty":                     "Build a Kitty-based terminal setup on Debian or Ubuntu. Choose shell tools, fonts, desktop integrations, and default-terminal options; the existing Kitty configuration is backed up before replacement.",
 		"install-vscode-nautilus":         "Add an Open in VS Code action to the Nautilus context menu for local folders. Requires VS Code's `code` command, installs the required Nautilus extension, and restarts Nautilus.",
@@ -297,8 +136,6 @@ func TestRepositoryCatalogUsesApprovedCategoriesAndDescriptions(t *testing.T) {
 		"setup-venv":                      "Add or remove a `venv` shell command that activates the nearest `.venv`. Keeps unrelated Bash and Zsh configuration but does not create backups.",
 		"set-english-us-locale":           "Set persistent Ubuntu system and user locale to en_US.UTF-8, install English packs, and set GNOME region after showing differences and confirming. Backs up conflicting user overrides.",
 		"toggle-polkit-prompts":           "Toggle the managed Polkit authorization bypass for the active local user after showing status and confirming. Refuses unexpected rules.",
-		"install-opencode":                "Install OpenCode for the current Linux or WSL user. Skips installation when `opencode` is already available.",
-		"local-llm":                       "Open the local Ollama and OpenCode dashboard, or run its Maestro worker interface.",
 		"mount-drive":                     "Interactively label and mount a non-system ext4 or FAT32 filesystem. Can save its UUID mount in fstab and optionally change permissions after confirmation.",
 		"ssh-tools":                       "Open a task menu for passwordless SSH profiles and direct Ethernet setup, rollback, and status-monitor management.",
 		"toggle-nopasswd-sudo":            "Enable or disable passwordless sudo for one Linux or WSL user. Validates changes and manages a toolbox sudoers rule and, when needed, its final include in /etc/sudoers.",
@@ -350,15 +187,32 @@ func TestLoadCatalogRejectsInvalidEnvironmentMetadata(t *testing.T) {
 	}
 }
 
+func TestRepositoryCatalogStartsWithTheAgentsSection(t *testing.T) {
+	catalog, err := LoadCatalogFile("../../assets/payload/commands.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, command := range catalog.Commands {
+		if command.Category == "Agents" {
+			names = append(names, command.Name)
+		}
+	}
+	want := []string{"setup-agents", "copy-default-agents-files", "install-superpowers"}
+	if !reflect.DeepEqual(names, want) || catalog.Commands[0].Category != "Agents" {
+		t.Fatalf("Agents section = %v, want %v first", names, want)
+	}
+}
+
 func TestRepositoryCatalogContainsExpectedToolsInOrder(t *testing.T) {
 	catalog, err := LoadCatalogFile("../../assets/payload/commands.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"install-opencode", "install-codex", "install-claude", "install-antigravity",
-		"install-superpowers-codex", "install-superpowers-claude", "install-superpowers-antigravity", "install-superpowers-opencode",
-		"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode", "setup-agents-project", "local-llm", "install-uv", "install-gh",
+		"setup-agents", "copy-default-agents-files",
+		// After the setups: a batch runs in this order, and a setup installs the missing agent.
+		"install-superpowers",
 		"setup-alacritty", "setup-kitty", "install-vscode-nautilus", "setup-windows", "set-terminal-hotkey", "setup-wsl", "set-vscode-wsl-cwd",
 		"set-default-cwd", "install-monitor", "install-stress-gpu", "isolate-gpu", "change-grub-order", "setup-venv", "toggle-nopasswd-sudo", "set-english-us-locale", "toggle-polkit-prompts", "mount-drive", "ssh-tools",
 		"create-env-alias", "add-alias", "bootstrap-python-from-venv", "reset-git-history", "overleaf-sync", "create-project-template", "uninstall-monitor", "uninstall-stress-gpu",
@@ -377,23 +231,30 @@ func TestRepositoryCatalogContainsExpectedToolsInOrder(t *testing.T) {
 			t.Fatalf("command %q visibility = %q, want %q", command.Name, command.Visibility, wantVisibility)
 		}
 	}
-	installerNames := []string{"install_codex.py", "install_claude.py", "install_antigravity.py", "install_opencode.py", "install_project.py"}
-	for index, installerName := range installerNames {
-		command := catalog.Commands[index+8]
-		if command.Protocol != "interactive-python" {
-			t.Fatalf("command %q protocol = %q", command.Name, command.Protocol)
+	if command := catalog.Commands[2]; command.Protocol != "builtin" || command.Name != "install-superpowers" {
+		t.Fatalf("command 2 = %#v", command)
+	}
+	setup := catalog.Commands[0]
+	if setup.Protocol != "interactive-python" || len(setup.DefaultArguments) != 0 {
+		t.Fatalf("command %#v", setup)
+	}
+	for _, platform := range []string{"linux-amd64", "linux-arm64", "windows-amd64"} {
+		want := []string{"python-script", "packages/agent-workspace-template/scripts/install_agents.py"}
+		if !reflect.DeepEqual(setup.Entrypoints[platform], want) {
+			t.Fatalf("setup-agents %s entrypoint = %v", platform, setup.Entrypoints[platform])
 		}
-		if len(command.DefaultArguments) != 0 {
-			t.Fatalf("command %q default arguments = %v, want none", command.Name, command.DefaultArguments)
-		}
-		linuxEntrypoint := command.Entrypoints["linux-amd64"]
-		windowsEntrypoint := command.Entrypoints["windows-amd64"]
-		if linuxEntrypoint[0] != "python-script" || !strings.HasSuffix(linuxEntrypoint[1], "/python3/"+installerName) || !strings.HasSuffix(linuxEntrypoint[2], "/python2/"+installerName) {
-			t.Fatalf("command %q Linux entrypoint = %v", command.Name, linuxEntrypoint)
-		}
-		if windowsEntrypoint[0] != "python-script" || !strings.HasSuffix(windowsEntrypoint[1], "/windows/"+installerName) {
-			t.Fatalf("command %q Windows entrypoint = %v", command.Name, windowsEntrypoint)
-		}
+	}
+	project := catalog.Commands[1]
+	if project.Protocol != "interactive-python" || len(project.DefaultArguments) != 0 {
+		t.Fatalf("command %#v", project)
+	}
+	linuxEntrypoint := project.Entrypoints["linux-amd64"]
+	windowsEntrypoint := project.Entrypoints["windows-amd64"]
+	if linuxEntrypoint[0] != "python-script" || !strings.HasSuffix(linuxEntrypoint[1], "/python3/install_project.py") || len(linuxEntrypoint) != 2 {
+		t.Fatalf("command %q Linux entrypoint = %v", project.Name, linuxEntrypoint)
+	}
+	if windowsEntrypoint[0] != "python-script" || !strings.HasSuffix(windowsEntrypoint[1], "/windows/install_project.py") {
+		t.Fatalf("command %q Windows entrypoint = %v", project.Name, windowsEntrypoint)
 	}
 }
 
@@ -403,11 +264,8 @@ func TestRepositoryListInteractiveCommandsHavePromptAuditCoverage(t *testing.T) 
 		t.Fatal(err)
 	}
 	coverage := map[string]string{
-		"setup-agents-codex":         "installer Python retry tests",
-		"setup-agents-claude":        "verified existing retry prompts",
-		"setup-agents-antigravity":   "verified existing retry prompts",
-		"setup-agents-opencode":      "installer Python retry tests",
-		"setup-agents-project":       "installer Python retry tests",
+		"setup-agents":        "installer Python retry tests",
+		"copy-default-agents-files":       "installer Python retry tests",
 		"setup-alacritty":            "terminal Bash prompt tests",
 		"setup-kitty":                "terminal Bash prompt tests",
 		"install-vscode-nautilus":    "Nautilus extension behavior and Bash syntax tests",

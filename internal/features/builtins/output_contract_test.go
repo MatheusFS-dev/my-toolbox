@@ -17,8 +17,8 @@ func TestBuiltinLifecycleWritesProgressBeforeActionAndOneFinalSuccess(t *testing
 	builtins := &ToolboxBuiltins{output: &destination, now: fixedOutputClock, color: colorModeNever}
 	observedProgress := false
 
-	err := builtins.withToolOutput("install-gh", func() error {
-		observedProgress = strings.Contains(destination.String(), "[09:32:23 install-gh INFO] Installing...")
+	err := builtins.withToolOutput("install-stress-gpu", func() error {
+		observedProgress = strings.Contains(destination.String(), "[09:32:23 install-stress-gpu INFO] Installing...")
 		return nil
 	})
 	if err != nil {
@@ -37,7 +37,7 @@ func TestBuiltinLifecycleOmitsSuccessOnFailure(t *testing.T) {
 	builtins := &ToolboxBuiltins{output: &destination, now: fixedOutputClock, color: colorModeNever}
 	want := errors.New("network unavailable")
 
-	err := builtins.withToolOutput("install-gh", func() error { return want })
+	err := builtins.withToolOutput("install-stress-gpu", func() error { return want })
 	if !errors.Is(err, want) {
 		t.Fatalf("error = %v", err)
 	}

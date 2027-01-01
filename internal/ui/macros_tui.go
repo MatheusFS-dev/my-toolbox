@@ -223,16 +223,16 @@ func (model macroModel) View() tea.View {
 			body += "\n" + presentationStyle("Run unavailable on this OS.", ansiGray, true)
 		}
 	}
-	return tea.NewView(title + "\n" + model.input.View() + "\n\n" + body + "\n" + footer)
+	return tea.NewView(title + "\n" + model.input.View() + "\n\n" + body + "\n\n" + footer)
 }
 func (model *macroModel) resize(width, height int) {
 	model.width = min(max(1, width), maxPresentationWidth)
 	model.height = max(1, height)
 	model.input.SetWidth(max(1, model.width-2))
 	model.viewport.SetWidth(model.width)
-	reserved := 5
+	reserved := 6
 	if model.modal || model.choosingOS {
-		reserved = 9
+		reserved = 10
 	}
 	model.viewport.SetHeight(max(1, model.height-reserved))
 }

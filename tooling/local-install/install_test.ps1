@@ -24,18 +24,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/commands.json') -Destination (Join-Path $Payload 'commands.json')
     $MacroRoot = Join-Path $Payload 'packages\macros\autohotkey'
     New-Item -ItemType Directory -Path $MacroRoot -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/packages\macros\autohotkey\press_key_after_x_ms.ahk') -Destination $MacroRoot
-    Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/packages\macros\autohotkey\press_key_after_x_ms.json') -Destination $MacroRoot
     Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/packages\macros\autohotkey\paste_screenshot_path.ahk') -Destination $MacroRoot
     Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/packages\macros\autohotkey\paste_screenshot_path.json') -Destination $MacroRoot
     if (-not (Test-Path -LiteralPath (Join-Path $MacroRoot 'paste_screenshot_path.ahk') -PathType Leaf)) {
         throw 'Fixture is missing Paste Screenshot Path.'
     }
     Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/completions') -Destination (Join-Path $Payload 'completions') -Recurse
-    Set-Content -LiteralPath (Join-Path $Payload 'version.txt') -Value '0.1.5' -Encoding ascii
+    Set-Content -LiteralPath (Join-Path $Payload 'version.txt') -Value '3.0.5' -Encoding ascii
     Set-Content -LiteralPath (Join-Path $Payload 'tb.exe') -Value 'fixture' -Encoding ascii
-    New-Item -ItemType Directory -Path (Join-Path $Payload 'libexec') | Out-Null
-    Set-Content -LiteralPath (Join-Path $Payload 'libexec\tb-markdown-reader.exe') -Value 'reader fixture' -Encoding ascii
     $Catalog = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'assets/payload/commands.json') -Raw | ConvertFrom-Json
     foreach ($Command in $Catalog.commands) {
         if ($Command.protocol -eq 'builtin') {
@@ -51,14 +47,18 @@ try {
             Set-Content -LiteralPath $Path -Value 'fixture' -Encoding ascii
         }
     }
-    $ArticleRoot = Join-Path $Payload 'packages\search\articles\test'
-    New-Item -ItemType Directory -Force -Path $ArticleRoot | Out-Null
-    Set-Content -LiteralPath (Join-Path $ArticleRoot 'fixture.md') -Value '# Fixture Guide' -Encoding utf8
+    # The setup script loads these, so they are not catalog entrypoints.
+    foreach ($Agent in @('codex', 'claude', 'antigravity')) {
+        $Path = Join-Path $Payload "packages\agent-workspace-template\setup-$Agent\scripts\windows\install_$Agent.py"
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
+        Set-Content -LiteralPath $Path -Value 'fixture' -Encoding ascii
+    }
     $Archive = Join-Path $Downloads 'toolbox-windows-amd64.zip'
     Compress-Archive -Path (Join-Path $Payload '*') -DestinationPath $Archive
     $Digest = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath "$Archive.sha256" -Value "$Digest  toolbox-windows-amd64.zip" -Encoding ascii
     $global:ToolboxInstallerFixtureArchive = $Archive
+    $global:ToolboxInstallerDownloadHook = $null
 
     function Invoke-RestMethod {
         param(
@@ -74,11 +74,12 @@ try {
             [switch]$UseBasicParsing
         )
         if ($Uri.EndsWith('/releases/latest')) {
-            return [pscustomobject]@{ BaseResponse = [pscustomobject]@{ ResponseUri = [Uri]'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/v0.1.5' } }
+            return [pscustomobject]@{ BaseResponse = [pscustomobject]@{ ResponseUri = [Uri]'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/v3.0.5' } }
         }
         if ($Uri.EndsWith('.sha256')) {
             Copy-Item -LiteralPath "$global:ToolboxInstallerFixtureArchive.sha256" -Destination $OutFile
         } else {
+            if ($null -ne $global:ToolboxInstallerDownloadHook) { & $global:ToolboxInstallerDownloadHook }
             Copy-Item -LiteralPath $global:ToolboxInstallerFixtureArchive -Destination $OutFile
         }
     }
@@ -86,20 +87,10 @@ try {
     function Invoke-TestInstaller {
         param(
             [Parameter(Mandatory = $true)]
-            [scriptblock]$UserPathWriter,
-            [scriptblock]$ReaderValidator = {
-                param([string]$ReaderPath, [string[]]$ReaderArguments)
-                Assert-StagedReaderInvocation $ReaderPath $ReaderArguments
-                return 0
-            },
-            [switch]$UseProductionReaderValidator
+            [scriptblock]$UserPathWriter
         )
 
-        $ReaderParameters = @{}
-        if (-not $UseProductionReaderValidator) {
-            $ReaderParameters.ReaderValidator = $ReaderValidator
-        }
-        & $Installer @ReaderParameters `
+        & $Installer `
             -UserPathReader { $global:ToolboxInstallerTestUserPath } `
             -UserPathWriter $UserPathWriter `
             -DocumentsPathReader { $global:ToolboxInstallerTestDocuments } `
@@ -117,27 +108,11 @@ try {
 
         process {
             if ($UpdateCase -eq 'status' -and $InputObject -is [string] -and
-                $InputObject.Contains('install SUCCESS] Installed my-toolbox 0.1.5.')) {
+                $InputObject.Contains('install SUCCESS] Installed my-toolbox 3.0.5.')) {
                 throw 'Injected status output failure.'
             }
             Microsoft.PowerShell.Utility\Write-Output -InputObject $InputObject
         }
-    }
-
-    function Assert-StagedReaderInvocation {
-        param([string]$ReaderPath, [string[]]$ReaderArguments)
-
-        $Data = Join-Path $env:LOCALAPPDATA 'my-toolbox'
-        $Staging = @(Get-ChildItem -LiteralPath (Join-Path $Data 'versions') -Directory -Filter '.install-0.1.5-*')
-        if ($Staging.Count -ne 1 -or $ReaderPath -cne (Join-Path $Staging[0].FullName 'libexec\tb-markdown-reader.exe') -or
-            $ReaderArguments.Count -ne 1 -or $ReaderArguments[0] -cne '--tb-self-check' -or
-            -not (Test-Path -LiteralPath $ReaderPath -PathType Leaf)) {
-            throw 'Reader validator did not receive the exact staged executable and self-check argument.'
-        }
-        if ((Test-Path -LiteralPath (Join-Path $Data 'versions\0.1.5')) -or (Test-Path -LiteralPath (Join-Path $Data 'current.txt'))) {
-            throw 'Reader validator ran after version or current publication.'
-        }
-        $global:ToolboxInstallerReaderChecks += $ReaderPath
     }
 
     function Get-InstallerSnapshot {
@@ -153,126 +128,36 @@ try {
         }) -join "`n")
     }
 
-    $global:ToolboxInstallerReaderChecks = @()
-    $MissingReaderPayload = Join-Path $TestRoot 'payload-without-reader'
-    Copy-Item -LiteralPath $Payload -Destination $MissingReaderPayload -Recurse
-    Remove-Item -LiteralPath (Join-Path $MissingReaderPayload 'libexec\tb-markdown-reader.exe')
-    $MissingReaderArchive = Join-Path $Downloads 'toolbox-windows-amd64-missing-reader.zip'
-    Compress-Archive -Path (Join-Path $MissingReaderPayload '*') -DestinationPath $MissingReaderArchive
-    $MissingReaderDigest = (Get-FileHash -LiteralPath $MissingReaderArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath "$MissingReaderArchive.sha256" -Value "$MissingReaderDigest  toolbox-windows-amd64.zip" -Encoding ascii
-    $ReaderArchives = @{ missing = $MissingReaderArchive }
-    foreach ($LinkCase in @('symlink', 'directory-symlink')) {
-        $LinkArchive = Join-Path $Downloads "toolbox-windows-amd64-$LinkCase.zip"
-        Copy-Item -LiteralPath $Archive -Destination $LinkArchive
-        $Zip = [IO.Compression.ZipFile]::Open($LinkArchive, [IO.Compression.ZipArchiveMode]::Update)
-        try {
-            foreach ($Entry in @($Zip.Entries | Where-Object { $_.FullName.Replace('\', '/').StartsWith('libexec/') })) {
-                $Entry.Delete()
-            }
-            $TargetName = if ($LinkCase -eq 'symlink') { 'reader-target.exe' } else { 'reader-target/tb-markdown-reader.exe' }
-            $Writer = [IO.StreamWriter]::new($Zip.CreateEntry($TargetName).Open())
-            try { $Writer.Write('reader fixture') } finally { $Writer.Dispose() }
-            $LinkName = if ($LinkCase -eq 'symlink') { 'libexec/tb-markdown-reader.exe' } else { 'libexec' }
-            $LinkTarget = if ($LinkCase -eq 'symlink') { '../reader-target.exe' } else { 'reader-target' }
-            $LinkEntry = $Zip.CreateEntry($LinkName)
-            $LinkEntry.ExternalAttributes = -1610612736 # Unix symbolic-link type (0xA000 << 16).
-            $Writer = [IO.StreamWriter]::new($LinkEntry.Open())
-            try { $Writer.Write($LinkTarget) } finally { $Writer.Dispose() }
-        } finally {
-            $Zip.Dispose()
-        }
-        $LinkDigest = (Get-FileHash -LiteralPath $LinkArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-        Set-Content -LiteralPath "$LinkArchive.sha256" -Value "$LinkDigest  toolbox-windows-amd64.zip" -Encoding ascii
-        $ReaderArchives[$LinkCase] = $LinkArchive
-    }
-    foreach ($ReaderCase in @('invalid-executable', 'missing', 'failed', 'validator-error', 'symlink', 'directory-symlink')) {
-        foreach ($InstallationState in @('fresh', 'existing')) {
-            $CaseRoot = Join-Path $TestRoot "reader-$ReaderCase-$InstallationState"
-            $env:LOCALAPPDATA = Join-Path $CaseRoot 'localappdata'
-            $global:ToolboxInstallerTestDocuments = Join-Path $CaseRoot 'Documents'
-            New-Item -ItemType Directory -Path $env:LOCALAPPDATA, $global:ToolboxInstallerTestDocuments | Out-Null
-            $Data = Join-Path $env:LOCALAPPDATA 'my-toolbox'
-            if ($InstallationState -eq 'existing') {
-                # Without current.txt, bootstrap can stage alongside an older
-                # version, wrapper, completions, and profiles.
-                foreach ($RelativePath in @('versions\0.1.4\tb.exe', 'bin\tb.cmd', 'completions\tb.ps1')) {
-                    $ExistingPath = Join-Path $Data $RelativePath
-                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ExistingPath) | Out-Null
-                    Set-Content -LiteralPath $ExistingPath -Value "original $RelativePath" -Encoding ascii
-                }
-                foreach ($Profile in @('WindowsPowerShell\profile.ps1', 'PowerShell\profile.ps1')) {
-                    $ExistingPath = Join-Path $global:ToolboxInstallerTestDocuments $Profile
-                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ExistingPath) | Out-Null
-                    Set-Content -LiteralPath $ExistingPath -Value '# original profile' -Encoding ascii
-                }
-                $Before = Get-InstallerSnapshot $CaseRoot
-            }
-            $env:PATH = 'C:\Windows\System32'
-            $global:ToolboxInstallerTestUserPath = 'C:\Persisted\Reader'
-            $global:ToolboxInstallerFixtureArchive = if ($ReaderArchives.ContainsKey($ReaderCase)) { $ReaderArchives[$ReaderCase] } else { $Archive }
-            $ChecksBeforeFailure = $global:ToolboxInstallerReaderChecks.Count
-            $ReaderParameters = @{}
-            if ($ReaderCase -eq 'invalid-executable') {
-                $ReaderParameters.UseProductionReaderValidator = $true
-                $global:LASTEXITCODE = 0
-            } else {
-                $ReaderParameters.ReaderValidator = {
-                    param([string]$ReaderPath, [string[]]$ReaderArguments)
-                    Assert-StagedReaderInvocation $ReaderPath $ReaderArguments
-                    if ($ReaderCase -eq 'validator-error') { throw 'Injected reader startup failure.' }
-                    if ($ReaderCase -in @('symlink', 'directory-symlink')) { return 0 }
-                    return 23
-                }
-            }
-            $Failure = ''
-            try {
-                Invoke-TestInstaller @ReaderParameters -UserPathWriter { param([string]$Value) throw 'Validation reached PATH publication.' } | Out-Null
-            } catch {
-                $Failure = $_.Exception.Message
-            }
-            if (-not $Failure.Contains('Stage 5/7: extraction/validation')) {
-                throw "$ReaderCase reader did not fail staging for $InstallationState installation. Error: $Failure"
-            }
-            if ($ReaderCase -eq 'missing' -and -not $Failure.Contains('libexec\tb-markdown-reader.exe')) {
-                throw "Missing reader failure did not identify its path. Error: $Failure"
-            }
-            if ($ReaderCase -in @('symlink', 'directory-symlink') -and -not $Failure.Contains('unsafe bundled reader path')) {
-                throw "Reader link did not fail the safety check explicitly. Error: $Failure"
-            }
-            $ExpectedChecks = if ($ReaderCase -in @('failed', 'validator-error')) { 1 } else { 0 }
-            if ($global:ToolboxInstallerReaderChecks.Count -ne ($ChecksBeforeFailure + $ExpectedChecks)) {
-                throw "$ReaderCase invoked reader validation an unexpected number of times."
-            }
-            if ((Test-Path -LiteralPath (Join-Path $Data 'current.txt')) -or (Test-Path -LiteralPath (Join-Path $Data 'versions\0.1.5')) -or
-                @(Get-ChildItem -LiteralPath (Join-Path $Data 'versions') -Force -Filter '.install-*').Count -ne 0) {
-                throw 'Reader validation failure left publication or staging files.'
-            }
-            if ($InstallationState -eq 'existing') {
-                if ((Get-InstallerSnapshot $CaseRoot) -cne $Before) {
-                    throw 'Reader validation failure changed existing installation or profile files.'
-                }
-            } elseif ((Test-Path -LiteralPath (Join-Path $Data 'bin')) -or (Test-Path -LiteralPath (Join-Path $Data 'completions')) -or
-                @(Get-ChildItem -LiteralPath $global:ToolboxInstallerTestDocuments -Recurse -Force).Count -ne 0) {
-                throw 'Fresh reader validation failure published wrapper, completion, or profile files.'
-            }
-            if ($env:PATH -cne 'C:\Windows\System32' -or $global:ToolboxInstallerTestUserPath -cne 'C:\Persisted\Reader') {
-                throw 'Reader validation failure changed process or user PATH.'
-            }
-        }
-    }
-    $global:ToolboxInstallerFixtureArchive = $Archive
+    $MissingFilePayload = Join-Path $TestRoot 'payload-missing-file'
+    Copy-Item -LiteralPath $Payload -Destination $MissingFilePayload -Recurse
+    Remove-Item -LiteralPath (Join-Path $MissingFilePayload 'packages\others\create_project_template.py')
+    $MissingFileArchive = Join-Path $Downloads 'toolbox-windows-amd64-missing-file.zip'
+    Compress-Archive -Path (Join-Path $MissingFilePayload '*') -DestinationPath $MissingFileArchive
+    $MissingFileDigest = (Get-FileHash -LiteralPath $MissingFileArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath "$MissingFileArchive.sha256" -Value "$MissingFileDigest  toolbox-windows-amd64.zip" -Encoding ascii
 
-    foreach ($UpdateCase in @('failed', 'missing', 'mismatch', 'missing-expected', 'completion', 'status', 'current-locked', 'same', 'success', 'foreign-version')) {
+    $SetupArchives = @{}
+    foreach ($Setup in @('codex', 'claude', 'antigravity')) {
+        $SetupPayload = Join-Path $TestRoot "payload-missing-$Setup"
+        Copy-Item -LiteralPath $Payload -Destination $SetupPayload -Recurse
+        Remove-Item -LiteralPath (Join-Path $SetupPayload "packages\agent-workspace-template\setup-$Setup") -Recurse
+        $SetupArchive = Join-Path $Downloads "toolbox-windows-amd64-missing-$Setup.zip"
+        Compress-Archive -Path (Join-Path $SetupPayload '*') -DestinationPath $SetupArchive
+        $SetupDigest = (Get-FileHash -LiteralPath $SetupArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+        Set-Content -LiteralPath "$SetupArchive.sha256" -Value "$SetupDigest  toolbox-windows-amd64.zip" -Encoding ascii
+        $SetupArchives["missing-$Setup"] = $SetupArchive
+    }
+
+    foreach ($UpdateCase in @('missing-codex', 'missing-claude', 'missing-antigravity', 'missing', 'mismatch', 'missing-expected', 'completion', 'status', 'current-locked', 'same', 'success', 'foreign-version')) {
         $CaseRoot = Join-Path $TestRoot "update-$UpdateCase"
         $env:LOCALAPPDATA = Join-Path $CaseRoot 'localappdata'
         $global:ToolboxInstallerTestDocuments = Join-Path $CaseRoot 'Documents'
         $Data = Join-Path $env:LOCALAPPDATA 'my-toolbox'
-        $OldVersion = Join-Path $Data 'versions\0.1.4'
+        $OldVersion = Join-Path $Data 'versions\3.0.4'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OldVersion), (Join-Path $Data 'bin'), $global:ToolboxInstallerTestDocuments | Out-Null
         Copy-Item -LiteralPath $Payload -Destination $OldVersion -Recurse
-        Set-Content -LiteralPath (Join-Path $OldVersion 'version.txt') -Value '0.1.4' -Encoding ascii
-        Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value '0.1.4' -Encoding ascii
+        Set-Content -LiteralPath (Join-Path $OldVersion 'version.txt') -Value '3.0.4' -Encoding ascii
+        Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value '3.0.4' -Encoding ascii
         Set-Content -LiteralPath (Join-Path $Data 'bin\tb.cmd') -Value 'old wrapper' -Encoding ascii
         Copy-Item -LiteralPath (Join-Path $Payload 'completions') -Destination (Join-Path $Data 'completions') -Recurse
         if ($UpdateCase -eq 'completion') {
@@ -287,12 +172,21 @@ try {
         $global:ToolboxInstallerTestUserPath = 'C:\Persisted\Update'
         $env:TOOLBOX_UPDATE = '1'
         $env:TOOLBOX_EXPECTED_VERSION = switch ($UpdateCase) {
-            'same' { '0.1.4' }
-            'mismatch' { '0.1.6' }
+            'same' { '3.0.4' }
+            'mismatch' { '3.0.6' }
             'missing-expected' { '' }
-            default { '0.1.5' }
+            default { '3.0.5' }
         }
-        $global:ToolboxInstallerFixtureArchive = if ($UpdateCase -eq 'missing') { $MissingReaderArchive } else { $Archive }
+        $global:ToolboxInstallerFixtureArchive = if ($SetupArchives.ContainsKey($UpdateCase)) { $SetupArchives[$UpdateCase] } elseif ($UpdateCase -eq 'missing') { $MissingFileArchive } else { $Archive }
+        $global:ToolboxInstallerStagingNames = [Collections.Generic.List[string]]::new()
+        # Records the staging folder install.ps1 creates. Long names overflow MAX_PATH.
+        function global:New-Item {
+            param($ItemType, $Path, [switch]$Force, $Value, $Target)
+            if ("$Path" -match '\\versions\\\.install-[^\\]+$') {
+                $global:ToolboxInstallerStagingNames.Add((Split-Path -Leaf "$Path"))
+            }
+            Microsoft.PowerShell.Management\New-Item @PSBoundParameters
+        }
         $UpdateChecks = [Collections.Generic.List[string]]::new()
         $CurrentLock = $null
         if ($UpdateCase -eq 'current-locked') {
@@ -300,35 +194,29 @@ try {
         }
         $Failure = ''
         try {
-            Invoke-TestInstaller -UserPathWriter { throw 'Update unexpectedly changed user PATH.' } -ReaderValidator {
-                param([string]$ReaderPath, [string[]]$ReaderArguments)
-                if ($ReaderPath -notlike (Join-Path $Data 'versions\.install-0.1.5-*\libexec\tb-markdown-reader.exe') -or
-                    $ReaderArguments.Count -ne 1 -or $ReaderArguments[0] -cne '--tb-self-check') {
-                    throw 'Update did not validate the staged reader.'
-                }
+            $global:ToolboxInstallerDownloadHook = {
                 if ((Get-InstallerSnapshot $OldVersion) -cne $OldVersionBefore -or
                     [IO.File]::ReadAllText((Join-Path $Data 'current.txt')) -cne $CurrentBefore -or
-                    [IO.File]::ReadAllText((Join-Path $Data 'bin\tb.cmd')) -cne $WrapperBefore -or
-                    (Test-Path -LiteralPath (Join-Path $Data 'versions\0.1.5'))) {
-                    throw 'Update changed the active installation before reader validation.'
+                    [IO.File]::ReadAllText((Join-Path $Data 'bin\tb.cmd')) -cne $WrapperBefore) {
+                    throw 'Update changed the active installation before download.'
                 }
-                $UpdateChecks.Add($ReaderPath)
-                if ($UpdateCase -eq 'failed') { return 23 }
+                $UpdateChecks.Add($UpdateCase)
                 if ($UpdateCase -eq 'foreign-version') {
-                    Copy-Item -LiteralPath $Payload -Destination (Join-Path $Data 'versions\0.1.5') -Recurse
-                    Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value '0.1.5' -Encoding ascii
+                    Copy-Item -LiteralPath $Payload -Destination (Join-Path $Data 'versions\3.0.5') -Recurse
+                    Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value '3.0.5' -Encoding ascii
                 }
-                return 0
-            } | Out-Null
+            }
+            Invoke-TestInstaller -UserPathWriter { throw 'Update unexpectedly changed user PATH.' } | Out-Null
         } catch {
             $Failure = $_.Exception.Message
         } finally {
+            $global:ToolboxInstallerDownloadHook = $null
             if ($null -ne $CurrentLock) { $CurrentLock.Dispose() }
         }
         if ($UpdateCase -eq 'foreign-version') {
             if (-not $Failure.Contains('Stage 6/7:') -or
-                -not (Test-Path -LiteralPath (Join-Path $Data 'versions\0.1.5\tb.exe')) -or
-                (Get-Content -LiteralPath (Join-Path $Data 'current.txt') -Raw).Trim() -cne '0.1.5') {
+                -not (Test-Path -LiteralPath (Join-Path $Data 'versions\3.0.5\tb.exe')) -or
+                (Get-Content -LiteralPath (Join-Path $Data 'current.txt') -Raw).Trim() -cne '3.0.5') {
                 throw "Rollback deleted another transaction's active binary: $Failure"
             }
         } elseif ($UpdateCase -in @('success', 'same')) {
@@ -338,17 +226,25 @@ try {
                     throw 'Same-version update changed the installation.'
                 }
             } elseif ($UpdateChecks.Count -ne 1 -or
-                (Get-Content -LiteralPath (Join-Path $Data 'current.txt') -Raw).Trim() -cne '0.1.5' -or
-                -not (Test-Path -LiteralPath (Join-Path $Data 'versions\0.1.5\libexec\tb-markdown-reader.exe')) -or
+                (Get-Content -LiteralPath (Join-Path $Data 'current.txt') -Raw).Trim() -cne '3.0.5' -or
+                -not (Test-Path -LiteralPath (Join-Path $Data 'versions\3.0.5\tb.exe')) -or
                 (Get-InstallerSnapshot $OldVersion) -cne $OldVersionBefore -or
                 [IO.File]::ReadAllText((Join-Path $Data 'bin\tb.cmd')) -cne $WrapperBefore) {
-                throw 'Successful update did not validate, switch current, and retain the previous version and wrapper.'
+                throw 'Successful update did not switch current, and retain the previous version and wrapper.'
             }
         } else {
             $Stage = switch ($UpdateCase) { 'mismatch' { 2 }; 'missing-expected' { 1 }; { $_ -in @('completion', 'status', 'current-locked') } { 7 }; default { 5 } }
             if (-not $Failure.Contains("Stage $Stage/7:") -or (Get-InstallerSnapshot $CaseRoot) -cne $Before) {
                 throw "Update $UpdateCase did not preserve the installation at stage $Stage. Error: $Failure"
             }
+        }
+        Remove-Item -LiteralPath Function:\New-Item
+        if ($UpdateCase -eq 'success' -and
+            (@($global:ToolboxInstallerStagingNames | Sort-Object -Unique).Count -ne 1 -or $global:ToolboxInstallerStagingNames[0].Length -gt 20)) {
+            throw "Staging folder name must have at most 20 characters: $($global:ToolboxInstallerStagingNames -join ', ')"
+        }
+        if ($SetupArchives.ContainsKey($UpdateCase) -and -not $Failure.Contains("setup-$($UpdateCase.Substring(8))\")) {
+            throw "Update $UpdateCase failed for another reason: $Failure"
         }
         if ($env:PATH -cne 'C:\Windows\System32' -or $global:ToolboxInstallerTestUserPath -cne 'C:\Persisted\Update' -or
             @(Get-ChildItem -LiteralPath (Join-Path $Data 'versions') -Force -Filter '.install-*').Count -ne 0) {
@@ -359,36 +255,35 @@ try {
     $ConcurrentRoot = Join-Path $TestRoot 'concurrent-update'
     $env:LOCALAPPDATA = Join-Path $ConcurrentRoot 'localappdata'
     $Data = Join-Path $env:LOCALAPPDATA 'my-toolbox'
-    $OldVersion = Join-Path $Data 'versions\0.1.4'
+    $OldVersion = Join-Path $Data 'versions\3.0.4'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OldVersion), (Join-Path $Data 'bin'), (Join-Path $ConcurrentRoot 'Documents') | Out-Null
     Copy-Item -LiteralPath $Payload -Destination $OldVersion -Recurse
-    Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value '0.1.4' -Encoding ascii
+    Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value '3.0.4' -Encoding ascii
     Set-Content -LiteralPath (Join-Path $Data 'bin\tb.cmd') -Value 'old wrapper' -Encoding ascii
     $RunConcurrentInstaller = {
         param([string]$Installer, [string]$CaseRoot, [string]$FixtureArchive, [string]$Name)
         $ErrorActionPreference = 'Stop'
         $env:LOCALAPPDATA = Join-Path $CaseRoot 'localappdata'
         $env:TOOLBOX_UPDATE = '1'
-        $env:TOOLBOX_EXPECTED_VERSION = '0.1.5'
+        $env:TOOLBOX_EXPECTED_VERSION = '3.0.5'
         function Invoke-RestMethod { param([string]$Uri) throw '403 API rate limit exceeded' }
         function Invoke-WebRequest {
             param([string]$Uri, [string]$OutFile, [string]$Method, [switch]$UseBasicParsing)
             if ($Uri.EndsWith('/releases/latest')) {
-                return [pscustomobject]@{ BaseResponse = [pscustomobject]@{ ResponseUri = [Uri]'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/v0.1.5' } }
+                return [pscustomobject]@{ BaseResponse = [pscustomobject]@{ ResponseUri = [Uri]'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/v3.0.5' } }
             }
             $Source = if ($Uri.EndsWith('.sha256')) { "$FixtureArchive.sha256" } else { $FixtureArchive }
+            if (-not $Uri.EndsWith('.sha256')) {
+                Set-Content -LiteralPath (Join-Path $CaseRoot "$Name.download") -Value $Name
+                if ($Name -eq 'first') {
+                    while (-not (Test-Path -LiteralPath (Join-Path $CaseRoot 'release'))) { Start-Sleep -Milliseconds 20 }
+                }
+            }
             Copy-Item -LiteralPath $Source -Destination $OutFile
         }
         try {
             & $Installer -UserPathReader { '' } -UserPathWriter { throw 'Update changed user PATH.' } `
-                -DocumentsPathReader { Join-Path $CaseRoot 'Documents' } -ReaderValidator {
-                    param([string]$ReaderPath, [string[]]$ReaderArguments)
-                    Set-Content -LiteralPath (Join-Path $CaseRoot "$Name.reader") -Value $ReaderPath
-                    if ($Name -eq 'first') {
-                        while (-not (Test-Path -LiteralPath (Join-Path $CaseRoot 'release'))) { Start-Sleep -Milliseconds 20 }
-                    }
-                    return 0
-                } | Out-Null
+                -DocumentsPathReader { Join-Path $CaseRoot 'Documents' } | Out-Null
             [pscustomobject]@{ Succeeded = $true; Failure = '' }
         } catch {
             [pscustomobject]@{ Succeeded = $false; Failure = $_.Exception.Message }
@@ -398,22 +293,22 @@ try {
     $Second = $null
     try {
         $Deadline = [DateTime]::UtcNow.AddSeconds(30)
-        while (-not (Test-Path -LiteralPath (Join-Path $ConcurrentRoot 'first.reader')) -and
+        while (-not (Test-Path -LiteralPath (Join-Path $ConcurrentRoot 'first.download')) -and
             $First.State -eq 'Running' -and [DateTime]::UtcNow -lt $Deadline) { Start-Sleep -Milliseconds 20 }
-        if (-not (Test-Path -LiteralPath (Join-Path $ConcurrentRoot 'first.reader'))) {
-            throw "First concurrent updater did not reach validation: $(Receive-Job $First)"
+        if (-not (Test-Path -LiteralPath (Join-Path $ConcurrentRoot 'first.download'))) {
+            throw "First concurrent updater did not reach download: $(Receive-Job $First)"
         }
         $Second = Start-Job -ScriptBlock $RunConcurrentInstaller -ArgumentList $Installer, $ConcurrentRoot, $Archive, 'second'
         if ($null -eq (Wait-Job $Second -Timeout 30)) { throw 'Concurrent updater did not fail promptly.' }
         $SecondResult = Receive-Job $Second
-        if ($SecondResult.Succeeded -or (Test-Path -LiteralPath (Join-Path $ConcurrentRoot 'second.reader'))) {
+        if ($SecondResult.Succeeded -or (Test-Path -LiteralPath (Join-Path $ConcurrentRoot 'second.download'))) {
             throw 'Concurrent updater entered the locked transaction.'
         }
         Set-Content -LiteralPath (Join-Path $ConcurrentRoot 'release') -Value ''
         if ($null -eq (Wait-Job $First -Timeout 30)) { throw 'Active updater did not finish.' }
         $FirstResult = Receive-Job $First
         $Current = (Get-Content -LiteralPath (Join-Path $Data 'current.txt') -Raw).Trim()
-        if (-not $FirstResult.Succeeded -or $Current -cne '0.1.5' -or
+        if (-not $FirstResult.Succeeded -or $Current -cne '3.0.5' -or
             -not (Test-Path -LiteralPath (Join-Path $Data "versions\$Current\tb.exe"))) {
             throw "Concurrent update left current pointing to a missing binary: $($FirstResult.Failure)"
         }
@@ -421,6 +316,31 @@ try {
         Set-Content -LiteralPath (Join-Path $ConcurrentRoot 'release') -Value ''
         @($First, $Second) | Where-Object { $null -ne $_ } | Stop-Job
         @($First, $Second) | Where-Object { $null -ne $_ } | Remove-Job
+    }
+    # Version 3.0.0 never installs over 2.x, neither by install command nor update.
+    foreach ($OldInstalled in @('2.6.0', '2.5.12-local.20261231142212')) {
+        foreach ($OldUpdate in @('0', '1')) {
+            $CaseRoot = Join-Path $TestRoot "old-$OldInstalled-$OldUpdate"
+            $env:LOCALAPPDATA = Join-Path $CaseRoot 'localappdata'
+            $global:ToolboxInstallerTestDocuments = Join-Path $CaseRoot 'Documents'
+            $Data = Join-Path $env:LOCALAPPDATA 'my-toolbox'
+            New-Item -ItemType Directory -Force -Path (Join-Path $Data 'bin'), $global:ToolboxInstallerTestDocuments | Out-Null
+            Set-Content -LiteralPath (Join-Path $Data 'current.txt') -Value $OldInstalled -Encoding ascii
+            Set-Content -LiteralPath (Join-Path $Data 'bin\tb.cmd') -Value 'old wrapper' -Encoding ascii
+            $Before = Get-InstallerSnapshot $CaseRoot
+            $env:TOOLBOX_UPDATE = $OldUpdate
+            $env:TOOLBOX_EXPECTED_VERSION = '3.0.5'
+            $Failure = ''
+            try {
+                Invoke-TestInstaller -UserPathWriter { throw 'Refused install changed user PATH.' } | Out-Null
+            } catch {
+                $Failure = $_.Exception.Message
+            }
+            $Expected = "my-toolbox 3.0.0 is incompatible with the installed version $OldInstalled. Run ""tb uninstall"", then install again."
+            if (-not $Failure.Contains($Expected) -or (Get-InstallerSnapshot $CaseRoot) -cne $Before) {
+                throw "Installer did not refuse $OldInstalled (update=$OldUpdate): $Failure"
+            }
+        }
     }
     $env:TOOLBOX_UPDATE = $null
     $env:TOOLBOX_EXPECTED_VERSION = $null
@@ -499,16 +419,14 @@ try {
     [IO.File]::WriteAllBytes($WindowsPowerShellProfile, $UnrelatedProfileBytes)
     $global:ToolboxInstallerTestUserPath = 'C:\Persisted\One;;C:\Persisted\Two'
     $PathWriter = { param([string]$Value) $global:ToolboxInstallerTestUserPath = $Value }
-    $ChecksBeforeSuccess = $global:ToolboxInstallerReaderChecks.Count
     $Output = (Invoke-TestInstaller -UserPathWriter $PathWriter *>&1 | Out-String)
     if (-not $Output.Contains('If tb is not recognized, add it to PATH:') -or
         -not $Output.Contains('$env:Path = "$env:LOCALAPPDATA\my-toolbox\bin;$env:Path"') -or
         -not $Output.Contains('Add-Content -Path $PROFILE')) {
         throw "Installer output is missing the manual PATH guide. Output: $Output"
     }
-    if ($global:ToolboxInstallerReaderChecks.Count -ne ($ChecksBeforeSuccess + 1) -or
-        -not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\0.1.5\libexec\tb-markdown-reader.exe'))) {
-        throw 'Successful installation did not validate and publish the bundled reader.'
+    if (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\3.0.5\tb.exe'))) {
+        throw 'A package without the reader did not install.'
     }
     $ExpectedBannerLines = @(
         '###>   ###>##>   ##>    ########> ######>  ######> ##>     ######>  ######> ##>  ##>',
@@ -539,13 +457,9 @@ try {
     if ($Output.Contains([char]27)) {
         throw 'Redirected installer output contains ANSI escapes.'
     }
-    $InstalledTool = Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\0.1.5\packages\others\create_project_template.py'
+    $InstalledTool = Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\3.0.5\packages\others\create_project_template.py'
     if (-not (Test-Path -LiteralPath $InstalledTool -PathType Leaf)) {
         throw 'Installer did not install the fixture payload.'
-    }
-    $InstalledArticles = Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\0.1.5\packages\search\articles'
-    if (-not (Test-Path -LiteralPath $InstalledArticles -PathType Container)) {
-        throw 'Installer did not install the article library.'
     }
     foreach ($Completion in @('_tb', 'tb.bash', 'tb.ps1')) {
         $ExpectedCompletion = Join-Path $RepositoryRoot "assets/payload/completions\$Completion"
@@ -595,11 +509,13 @@ try {
     }
 
     # The active-pointer shortcut preserves an already complete installation,
-    # even when a downloaded reader would fail. Update staging is a later task.
+    # without downloading anything. Update staging is tested above.
     $CurrentBefore = [IO.File]::ReadAllText((Join-Path $env:LOCALAPPDATA 'my-toolbox\current.txt'))
     $InstallationBefore = Get-InstallerSnapshot $env:LOCALAPPDATA
     $ProfilesBefore = Get-InstallerSnapshot $Documents
-    Invoke-TestInstaller -UserPathWriter $PathWriter -ReaderValidator { throw 'Active install unexpectedly validated a new reader.' } | Out-Null
+    $global:ToolboxInstallerDownloadHook = { throw 'Active install unexpectedly downloaded.' }
+    Invoke-TestInstaller -UserPathWriter $PathWriter | Out-Null
+    $global:ToolboxInstallerDownloadHook = $null
     if ([IO.File]::ReadAllText((Join-Path $env:LOCALAPPDATA 'my-toolbox\current.txt')) -cne $CurrentBefore -or
         (Get-InstallerSnapshot $env:LOCALAPPDATA) -cne $InstallationBefore -or (Get-InstallerSnapshot $Documents) -cne $ProfilesBefore -or
         $env:PATH -cne $ExpectedProcessPath -or $global:ToolboxInstallerTestUserPath -cne $ExpectedUserPath) {
@@ -678,7 +594,7 @@ try {
     if (-not $Failure.Contains('Stage 7/7: activation')) {
         throw "PATH persistence failure did not identify Stage 7. Error: $Failure"
     }
-    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\0.1.5')) {
+    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\3.0.5')) {
         throw 'PATH persistence failure did not roll back the version directory.'
     }
     if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\bin\tb.cmd')) {
@@ -708,7 +624,7 @@ try {
     if ([IO.File]::ReadAllText($WindowsPowerShellProfile) -cne $MalformedProfile) {
         throw 'Malformed-marker failure changed the Windows PowerShell profile.'
     }
-    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\0.1.5')) {
+    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\3.0.5')) {
         throw 'Malformed-marker failure did not roll back the version directory.'
     }
 
@@ -722,7 +638,7 @@ try {
     if (-not $Failure.Contains('Stage 4/7: checksum')) {
         throw "Checksum failure did not identify its active stage. Error: $Failure"
     }
-    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\0.1.5')) {
+    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox\versions\3.0.5')) {
         throw 'Checksum failure created a version directory.'
     }
     $TemporaryAfterFailure = @(
@@ -735,33 +651,13 @@ try {
     if ($LeakedTemporaryPaths.Count -gt 0) {
         throw "Failed installer left temporary directories behind: $LeakedTemporaryPaths"
     }
-
-    $MissingPayload = Join-Path $TestRoot 'payload-without-articles'
-    Copy-Item -LiteralPath $Payload -Destination $MissingPayload -Recurse
-    Remove-Item -LiteralPath (Join-Path $MissingPayload 'packages\search\articles') -Recurse -Force
-    $MissingArchive = Join-Path $Downloads 'toolbox-windows-amd64-missing-articles.zip'
-    Compress-Archive -Path (Join-Path $MissingPayload '*') -DestinationPath $MissingArchive
-    $MissingDigest = (Get-FileHash -LiteralPath $MissingArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath "$MissingArchive.sha256" -Value "$MissingDigest  toolbox-windows-amd64.zip" -Encoding ascii
-    $global:ToolboxInstallerFixtureArchive = $MissingArchive
-    Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'my-toolbox') -Recurse -Force -ErrorAction SilentlyContinue
-    [IO.File]::WriteAllText($WindowsPowerShellProfile, $UnrelatedProfileText, [Text.UTF8Encoding]::new($false))
-    $Failure = ''
-    try {
-        Invoke-TestInstaller -UserPathWriter $PathWriter
-    } catch {
-        $Failure = ($_ | Out-String)
-    }
-    if (-not $Failure.Contains('Stage 5/7: extraction/validation') -or -not $Failure.Contains('packages\search\articles')) {
-        throw "Missing article library did not fail validation explicitly. Error: $Failure"
-    }
 } finally {
     $env:TOOLBOX_UPDATE = $OriginalUpdate
     $env:TOOLBOX_EXPECTED_VERSION = $OriginalExpectedVersion
     Remove-Variable -Name ToolboxInstallerFixtureArchive -Scope Global -ErrorAction SilentlyContinue
     Remove-Variable -Name ToolboxInstallerTestUserPath -Scope Global -ErrorAction SilentlyContinue
     Remove-Variable -Name ToolboxInstallerTestDocuments -Scope Global -ErrorAction SilentlyContinue
-    Remove-Variable -Name ToolboxInstallerReaderChecks -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable -Name ToolboxInstallerDownloadHook -Scope Global -ErrorAction SilentlyContinue
     $env:LOCALAPPDATA = $OriginalLocalAppData
     $env:PATH = $OriginalPath
     $env:PATHEXT = $OriginalPathExt

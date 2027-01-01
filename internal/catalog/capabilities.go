@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"fmt"
-	"strings"
 )
 
 // Capability describes one hard pre-start requirement.
@@ -25,14 +24,9 @@ var capabilityRegistry = map[string]Capability{
 	"python-stress-gpu":             {ID: "python-stress-gpu", Label: "Python 3.10-3.14", Remediation: "Install Python 3.10 through 3.14 with venv support.", Environments: environments("linux-native", "linux-wsl", "windows")},
 	"bash":                          {ID: "bash", Label: "Bash", Remediation: "Install Bash and ensure 'bash' is on PATH.", Environments: environments("linux-native", "linux-wsl")},
 	"powershell":                    {ID: "powershell", Label: "Windows PowerShell 5.1 or PowerShell 7", Remediation: "Install Windows PowerShell 5.1 or PowerShell 7.", Environments: environments("windows")},
-	"python-workspace-linux":        {ID: "python-workspace-linux", Label: "Python 3.9+, or Python 2.7 with toml==0.10.2", Remediation: "Install Python 3.9 or newer, or install Python 2.7 and run: python2.7 -m pip install --user toml==0.10.2", Environments: environments("linux-native", "linux-wsl")},
 	"python39":                      {ID: "python39", Label: "Python 3.9+", Remediation: "Install Python 3.9 or newer.", Environments: environments("linux-native", "linux-wsl", "windows")},
 	"python3":                       {ID: "python3", Label: "Python 3", Remediation: "Install Python 3 and ensure 'python3' is on PATH.", Environments: environments("linux-native", "linux-wsl")},
 	"sudo":                          {ID: "sudo", Label: "sudo", Remediation: "Install sudo and ensure 'sudo' is on PATH.", Environments: environments("linux-native", "linux-wsl")},
-	"opencode":                      {ID: "opencode", Label: "OpenCode", Remediation: "Install OpenCode and ensure opencode is on PATH.", Environments: environments("linux-native", "linux-wsl", "windows")},
-	"codex-plugin-management":       {ID: "codex-plugin-management", Label: "Codex with plugin management", Remediation: "Install or update Codex to a version that supports 'codex plugin'.", Environments: environments("linux-native", "linux-wsl", "windows")},
-	"claude-plugin-management":      {ID: "claude-plugin-management", Label: "Claude Code with plugin management", Remediation: "Install or update Claude Code to a version that supports 'claude plugin'.", Environments: environments("linux-native", "linux-wsl", "windows")},
-	"antigravity-plugin-management": {ID: "antigravity-plugin-management", Label: "Antigravity with plugin management", Remediation: "Install or update Antigravity to a version that supports 'agy plugin'.", Environments: environments("linux-native", "linux-wsl", "windows")},
 	"apt-get":                       {ID: "apt-get", Label: "apt-get", Remediation: "Install apt and ensure 'apt-get' is on PATH.", Environments: environments("linux-native", "linux-wsl")},
 	"ubuntu":                        {ID: "ubuntu", Label: "Ubuntu", Remediation: "Run this tool on Ubuntu.", Environments: environments("linux-native")},
 	"ubuntu-isolate-gpu":            {ID: "ubuntu-isolate-gpu", Label: "Ubuntu 24.04 or 26.04", Remediation: "Run this tool on native Ubuntu 24.04 or 26.04.", Environments: environments("linux-native")},
@@ -128,41 +122,10 @@ func derivedRequirementIDs(command Command, environment string) ([]string, error
 		}
 	}
 	if command.Protocol == "interactive-python" || command.Protocol == "questionnaire" {
-		if environment == "windows" {
-			ids = append(ids, "python39")
-		} else if hasPythonFallback(command) {
-			ids = append(ids, "python-workspace-linux")
-		} else {
-			ids = append(ids, "python39")
-		}
+		ids = append(ids, "python39")
 	}
 	if command.Elevation == "sudo" {
 		ids = append(ids, "sudo")
 	}
-	if isOfficialScriptInstaller(command.Name) {
-		if environment == "windows" {
-			ids = append(ids, "powershell")
-		} else {
-			ids = append(ids, "bash")
-		}
-	}
 	return ids, nil
-}
-
-func hasPythonFallback(command Command) bool {
-	for platform, entrypoint := range command.Entrypoints {
-		if strings.HasPrefix(platform, "linux-") && len(entrypoint) > 2 {
-			return true
-		}
-	}
-	return false
-}
-
-func isOfficialScriptInstaller(name string) bool {
-	switch name {
-	case "install-codex", "install-claude", "install-antigravity", "install-uv":
-		return true
-	default:
-		return false
-	}
 }

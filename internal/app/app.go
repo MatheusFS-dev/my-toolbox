@@ -16,7 +16,6 @@ var ErrCancelled = protocol.ErrCancelled
 type UI interface {
 	Select(commands []Command) ([]string, error)
 	Ask(question Question) (any, error)
-	Search(articles []Article) error
 	BrowseMacros(macros []Macro, runEnabled bool) (MacroSelection, error)
 	BrowsePrompts(prompts []Prompt) (PromptSelection, error)
 }
@@ -44,7 +43,6 @@ type App struct {
 	Executor           Executor
 	Output             io.Writer
 	Error              io.Writer
-	ArticleRoot        string
 	MacroRoot          string
 	MacroWorkflow      MacroWorkflow
 	PromptRoot         string
@@ -75,7 +73,7 @@ func (app App) Execute(arguments []string) error {
 		if len(arguments) != 1 {
 			return fmt.Errorf("tb __complete does not accept arguments")
 		}
-		names := []string{"help", "list", "macros", "prompts", "search", "uninstall", "update", "version"}
+		names := []string{"help", "list", "macros", "prompts", "uninstall", "update", "version"}
 		for _, command := range app.Catalog.Commands {
 			if command.SupportsEnvironment(app.Environment) {
 				names = append(names, command.Name)
@@ -126,19 +124,6 @@ func (app App) Execute(arguments []string) error {
 			}
 		}
 		return app.executeBatch(commands, nil, output)
-	case "search":
-		if len(arguments) != 1 {
-			return fmt.Errorf("tb search does not accept arguments")
-		}
-		warnings := app.Error
-		if warnings == nil {
-			warnings = output
-		}
-		articles, err := loadArticles(app.ArticleRoot, warnings)
-		if err != nil {
-			return err
-		}
-		return app.UI.Search(articles)
 	case "macros":
 		if len(arguments) != 1 {
 			return fmt.Errorf("tb macros does not accept arguments")
@@ -247,12 +232,6 @@ func (app App) Execute(arguments []string) error {
 		}
 		if !command.SupportsEnvironment(app.Environment) {
 			return fmt.Errorf("command %q is not supported in %s", command.Name, app.Environment)
-		}
-		if command.Name == "local-llm" && len(arguments) > 1 {
-			subcommand := arguments[1]
-			if subcommand == "maestro-mcp" || subcommand == "maestro-context" || subcommand == "maestro-guard" || subcommand == "job" {
-				return app.Executor.Run(command, map[string]any{}, arguments[1:])
-			}
 		}
 		return app.executeBatch([]Command{command}, arguments[1:], output)
 	}

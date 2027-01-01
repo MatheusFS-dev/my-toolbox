@@ -18,15 +18,27 @@ class TerminalOutputTests(unittest.TestCase):
     def test_levels_opening_blank_and_no_redirected_ansi(self):
         """Render prefixed semantic output without redirected color."""
         stream = io.StringIO()
-        output = TerminalOutput("setup-agents-codex", stream, lambda: "09:32:23", False)
+        output = TerminalOutput("setup-codex", stream, lambda: "09:32:23", False)
         output.info("Checking...")
         output.warn("Retry")
         output.success("Installed")
         self.assertEqual(
             stream.getvalue(),
-            "\n[09:32:23 setup-agents-codex INFO] Checking...\n"
-            "[09:32:23 setup-agents-codex WARN] Retry\n"
-            "[09:32:23 setup-agents-codex SUCCESS] Installed\n",
+            "\n[09:32:23 setup-codex INFO] Checking...\n"
+            "[09:32:23 setup-codex WARN] Retry\n"
+            "[09:32:23 setup-codex SUCCESS] Installed\n",
+        )
+
+    def test_warn_list_indents_lines_under_one_warning(self):
+        """Write one prefixed warning and unprefixed indented lines."""
+        stream = io.StringIO()
+        output = TerminalOutput("setup-agents", stream, lambda: "09:32:23", False)
+        output.warn_list("These will be replaced:", ["Claude", "\t.claude/: CLAUDE.md"])
+        self.assertEqual(
+            stream.getvalue(),
+            "\n[09:32:23 setup-agents WARN] These will be replaced:\n"
+            "\tClaude\n"
+            "\t\t.claude/: CLAUDE.md\n",
         )
 
     def test_input_function_displays_readable_yes_no_defaults(self):
@@ -37,7 +49,7 @@ class TerminalOutputTests(unittest.TestCase):
         ):
             stream = io.StringIO()
             output = TerminalOutput(
-                "setup-agents-codex", stream, lambda: "09:32:23", False
+                "setup-codex", stream, lambda: "09:32:23", False
             )
             with mock.patch("builtins.input", return_value=""):
                 self.assertEqual(output.input_function(prompt), "")
@@ -47,9 +59,9 @@ class TerminalOutputTests(unittest.TestCase):
     def test_menu_prefixes_only_question(self):
         """Render an interactive menu as one labeled block."""
         stream = io.StringIO()
-        output = TerminalOutput("setup-agents-codex", stream, lambda: "09:32:23", False)
+        output = TerminalOutput("setup-codex", stream, lambda: "09:32:23", False)
         output.menu("Choose a tool", ["1. First", "2. Second"])
-        self.assertEqual(stream.getvalue(), "\n[09:32:23 setup-agents-codex PROMPT] Choose a tool\n  1. First\n  2. Second\n")
+        self.assertEqual(stream.getvalue(), "\n[09:32:23 setup-codex PROMPT] Choose a tool\n  1. First\n  2. Second\n")
 
 
 if __name__ == "__main__":

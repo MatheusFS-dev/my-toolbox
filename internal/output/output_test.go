@@ -12,12 +12,12 @@ func fixedOutputClock() time.Time { return time.Date(2026, 10, 22, 9, 32, 23, 0,
 
 func TestToolOutputPrefixesEveryMessageAndOpensWithBlankLine(t *testing.T) {
 	var destination bytes.Buffer
-	output := New(&destination, "install-gh", fixedOutputClock, ColorModeNever)
+	output := New(&destination, "install-stress-gpu", fixedOutputClock, ColorModeNever)
 
 	if err := output.Info("Checking...\nsecond line"); err != nil {
 		t.Fatal(err)
 	}
-	want := "\n[09:32:23 install-gh INFO] Checking...\n[09:32:23 install-gh INFO] second line\n"
+	want := "\n[09:32:23 install-stress-gpu INFO] Checking...\n[09:32:23 install-stress-gpu INFO] second line\n"
 	if destination.String() != want {
 		t.Fatalf("output = %q, want %q", destination.String(), want)
 	}

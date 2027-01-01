@@ -26,7 +26,6 @@ type fakeUI struct {
 	answers         map[string]any
 	err             error
 	commands        []Command
-	articles        []Article
 	macros          []Macro
 	macroSelection  MacroSelection
 	prompts         []Prompt
@@ -45,11 +44,6 @@ func (ui *fakeUI) Ask(question Question) (any, error) {
 		return nil, ui.err
 	}
 	return ui.answers[question.ID], nil
-}
-
-func (ui *fakeUI) Search(articles []Article) error {
-	ui.articles = append([]Article(nil), articles...)
-	return ui.err
 }
 
 func (ui *fakeUI) BrowseMacros(macros []Macro, runEnabled bool) (MacroSelection, error) {
@@ -145,29 +139,6 @@ func TestMacrosLoadsLibraryRejectsArgumentsAndExecutesSelection(t *testing.T) {
 	}
 }
 
-func TestSearchLoadsArticlesOnlyWhenInvokedAndRejectsArguments(t *testing.T) {
-	root := t.TempDir()
-	writeTestArticle(t, root, "git/reset.md", "# Reset Git\n\nInstructions.\n")
-	ui := &fakeUI{}
-	app := App{Catalog: testCatalog("tool"), Environment: "linux-native", UI: ui, ArticleRoot: root, Output: &bytes.Buffer{}}
-
-	if err := app.Execute([]string{"help"}); err != nil {
-		t.Fatal(err)
-	}
-	if ui.articles != nil {
-		t.Fatalf("help loaded articles: %#v", ui.articles)
-	}
-	if err := app.Execute([]string{"search"}); err != nil {
-		t.Fatal(err)
-	}
-	if len(ui.articles) != 1 || ui.articles[0].Title != "Reset Git" {
-		t.Fatalf("search articles = %#v", ui.articles)
-	}
-	if err := app.Execute([]string{"search", "git"}); err == nil || err.Error() != "tb search does not accept arguments" {
-		t.Fatalf("argument error = %v", err)
-	}
-}
-
 type fakeExecutor struct {
 	responses         map[string][]ProtocolResponse
 	runs              []string
@@ -216,20 +187,6 @@ func testCatalog(names ...string) Catalog {
 	return Catalog{Commands: commands}
 }
 
-func TestLocalLLMProtocolCommandsDoNotAppendExecutionSummary(t *testing.T) {
-	for _, arguments := range [][]string{{"local-llm", "maestro-mcp"}, {"local-llm", "job", "status", "job-id", "--json"}, {"local-llm", "maestro-context", "--root", "/project"}, {"local-llm", "maestro-guard"}, {"local-llm", "job", "logs", "job-id"}} {
-		var output bytes.Buffer
-		executor := &fakeExecutor{arguments: map[string][]string{}}
-		application := App{Catalog: testCatalog("local-llm"), Environment: "linux-native", Executor: executor, Output: &output}
-		if err := application.Execute(arguments); err != nil {
-			t.Fatal(err)
-		}
-		if output.Len() != 0 {
-			t.Fatalf("protocol contaminated by human summary: %q", output.String())
-		}
-	}
-}
-
 func TestListAndHelpExcludeCommandsFromOtherEnvironments(t *testing.T) {
 	catalog := testCatalog("native", "wsl", "windows")
 	catalog.Commands[1].Environments = []string{"linux-wsl"}
@@ -263,7 +220,7 @@ func TestCompletePrintsSortedBuiltinsAndSupportedCatalogCommands(t *testing.T) {
 	if err := app.Execute([]string{"__complete"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "alpha\ndirect\nhelp\nlist\nmacros\nprompts\nsearch\nuninstall\nupdate\nversion\nzeta\n"
+	want := "alpha\ndirect\nhelp\nlist\nmacros\nprompts\nuninstall\nupdate\nversion\nzeta\n"
 	if output.String() != want {
 		t.Fatalf("completion output = %q, want %q", output.String(), want)
 	}
@@ -280,21 +237,21 @@ func TestRepositoryCompletionCandidatesMatchEachEnvironment(t *testing.T) {
 	}{
 		{
 			environment: "linux-native",
-			want:        "add-alias\nbootstrap-python-from-venv\nchange-grub-order\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-monitor\ninstall-opencode\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\ninstall-vscode-nautilus\nisolate-gpu\nlist\nlocal-llm\nmacros\nmount-drive\nprompts\nsearch\nset-english-us-locale\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-alacritty\nsetup-kitty\nsetup-venv\ntoggle-nopasswd-sudo\ntoggle-polkit-prompts\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
+			want:        "add-alias\nbootstrap-python-from-venv\nchange-grub-order\ncopy-default-agents-files\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-monitor\ninstall-stress-gpu\ninstall-superpowers\ninstall-vscode-nautilus\nisolate-gpu\nlist\nmacros\nmount-drive\nprompts\nset-english-us-locale\nsetup-agents\nsetup-alacritty\nsetup-kitty\nsetup-venv\ntoggle-nopasswd-sudo\ntoggle-polkit-prompts\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
 		},
 		{
 			environment: "linux-wsl",
-			want:        "add-alias\nbootstrap-python-from-venv\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-monitor\ninstall-opencode\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\nlist\nlocal-llm\nmacros\nprompts\nsearch\nset-default-cwd\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-venv\nsetup-wsl\ntoggle-nopasswd-sudo\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
+			want:        "add-alias\nbootstrap-python-from-venv\ncopy-default-agents-files\ncreate-env-alias\ncreate-project-template\nhelp\ninstall-monitor\ninstall-stress-gpu\ninstall-superpowers\nlist\nmacros\nprompts\nset-default-cwd\nsetup-agents\nsetup-venv\nsetup-wsl\ntoggle-nopasswd-sudo\nuninstall\nuninstall-monitor\nuninstall-stress-gpu\nupdate\nversion\n",
 		},
 		{
 			environment: "windows",
-			want:        "create-project-template\nhelp\ninstall-antigravity\ninstall-claude\ninstall-codex\ninstall-gh\ninstall-stress-gpu\ninstall-superpowers-antigravity\ninstall-superpowers-claude\ninstall-superpowers-codex\ninstall-superpowers-opencode\ninstall-uv\nlist\nmacros\nprompts\nsearch\nset-terminal-hotkey\nset-vscode-wsl-cwd\nsetup-agents-antigravity\nsetup-agents-claude\nsetup-agents-codex\nsetup-agents-opencode\nsetup-agents-project\nsetup-windows\nuninstall\nuninstall-stress-gpu\nupdate\nversion\n",
+			want:        "copy-default-agents-files\ncreate-project-template\nhelp\ninstall-stress-gpu\ninstall-superpowers\nlist\nmacros\nprompts\nset-terminal-hotkey\nset-vscode-wsl-cwd\nsetup-agents\nsetup-windows\nuninstall\nuninstall-stress-gpu\nupdate\nversion\n",
 		},
 	}
 	for _, test := range tests {
 		test.want = strings.Replace(test.want, "prompts\n", "overleaf-sync\nprompts\n", 1)
 		if test.environment != "windows" {
-			test.want = strings.Replace(test.want, "search\n", "reset-git-history\nsearch\n", 1)
+			test.want = strings.Replace(test.want, "prompts\n", "prompts\nreset-git-history\n", 1)
 		}
 		if test.environment == "linux-native" {
 			test.want = strings.Replace(test.want, "setup-venv\n", "setup-venv\nssh-tools\n", 1)
@@ -405,7 +362,7 @@ func TestRepositoryHelpIncludesDirectProjectTool(t *testing.T) {
 	if err := app.Execute([]string{"help"}); err != nil {
 		t.Fatal(err)
 	}
-	entry := "    setup-agents-project\n"
+	entry := "    copy-default-agents-files\n"
 	if strings.Count(output.String(), entry) != 1 {
 		t.Fatalf("project help entry count = %d; help = %q", strings.Count(output.String(), entry), output.String())
 	}
@@ -721,5 +678,21 @@ func TestUninstallOffersInstalledComponents(t *testing.T) {
 	}
 	if !reflect.DeepEqual(executor.runs, []string{"uninstall-stress-gpu", "uninstall"}) {
 		t.Fatalf("runs = %#v", executor.runs)
+	}
+}
+
+func TestRenamedSetupCommandsAreRemoved(t *testing.T) {
+	for _, name := range []string{"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "install-codex"} {
+		err := App{Catalog: testCatalog(), Environment: "linux-native"}.Execute([]string{name})
+		if err == nil || !strings.Contains(err.Error(), `unknown command "`+name+`"`) {
+			t.Fatalf("%s error = %v", name, err)
+		}
+	}
+}
+
+func TestSearchCommandIsRemoved(t *testing.T) {
+	err := App{Catalog: testCatalog(), Environment: "linux-native"}.Execute([]string{"search"})
+	if err == nil || !strings.Contains(err.Error(), `unknown command "search"`) {
+		t.Fatalf("error = %v", err)
 	}
 }

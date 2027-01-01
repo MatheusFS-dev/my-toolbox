@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -84,7 +85,7 @@ func TestSelectorUsesSpaceToEditTheFocusedSearchInput(t *testing.T) {
 
 func TestSelectorFiltersCaseInsensitiveWordPrefixTokensAcrossNamesAndDescriptions(t *testing.T) {
 	commands := []Command{
-		{Name: "install-codex", Category: "Agents", Description: "Install Codex for the current user on Linux or Windows. Skips installation when codex exists."},
+		{Name: "install-stress-gpu", Category: "Agents", Description: "Install Codex for the current user on Linux or Windows. Skips installation when codex exists."},
 		{Name: "setup-terminal", Category: "Terminal", Description: "Configure a terminal."},
 		{Name: "configure-terminal", Category: "Terminal", Description: "Set up a Windows terminal."},
 		{Name: "mount-drive", Category: "Storage", Description: "Mount a filesystem."},
@@ -442,131 +443,57 @@ func TestSelectorCancellationMapsToPublicError(t *testing.T) {
 	}
 }
 
-func TestSearchModelKeepsInputFocusedAndFiltersWhileTyping(t *testing.T) {
-	articles := []Article{
-		testIndexedArticle("git/reset.md", "Reset Git", nil, "Rewrite history."),
-		testIndexedArticle("python/release.md", "Release Python", nil, "Publish a package."),
+// assertGapAboveControls fails unless one blank line separates the list from the key hints
+// and the view fits the terminal height.
+func assertGapAboveControls(t *testing.T, view string, height int) {
+	t.Helper()
+	assertFitsHeight(t, view, height)
+	lines := strings.Split(ansi.Strip(view), "\n")
+	for index, line := range lines {
+		if strings.HasPrefix(line, "↑/↓ move") {
+			if index < 2 || strings.TrimSpace(lines[index-1]) != "" || strings.TrimSpace(lines[index-2]) == "" {
+				t.Fatalf("no single blank line above the key hints:\n%s", ansi.Strip(view))
+			}
+			return
+		}
 	}
-	model := newSearchModel(articles, 72, 14)
-	if !model.input.Focused() {
-		t.Fatal("search input is not focused")
-	}
-	for _, character := range "git" {
-		updated, _ := model.Update(tea.KeyPressMsg{Code: character, Text: string(character)})
-		model = updated.(searchModel)
-	}
-	if model.input.Value() != "git" || len(model.results) != 1 || model.results[0].Article.Title != "Reset Git" {
-		t.Fatalf("query = %q, results = %#v", model.input.Value(), model.results)
-	}
-	view := model.View().Content
-	if !strings.Contains(view, "SEARCH GUIDES") || !strings.Contains(view, "Reset Git") || !strings.Contains(view, "Rewrite history.") {
-		t.Fatalf("search view = %q", view)
+	t.Fatalf("key hints missing:\n%s", ansi.Strip(view))
+}
+
+func assertFitsHeight(t *testing.T, view string, height int) {
+	t.Helper()
+	if lines := strings.Split(ansi.Strip(view), "\n"); len(lines) > height {
+		t.Fatalf("view has %d lines, want at most %d:\n%s", len(lines), height, ansi.Strip(view))
 	}
 }
 
-func TestSearchModelShowsAllArticlesByCategoryAndMovesAcrossResults(t *testing.T) {
-	articles := []Article{
-		{Category: "git", Title: "Branches", RelativePath: "git/branches.md", Content: "First paragraph."},
-		{Category: "pip", Title: "Release", RelativePath: "pip/release.md", Content: "Second paragraph."},
+func TestSelectorKeepsGapAboveControls(t *testing.T) {
+	commands := make([]Command, 30)
+	for index := range commands {
+		commands[index] = Command{Name: fmt.Sprintf("tool-%02d", index), Category: "Test", Description: "One."}
 	}
-	model := newSearchModel(articles, 72, 14)
-	view := model.View().Content
-	for _, text := range []string{"Branches", "Release"} {
-		if !strings.Contains(view, text) {
-			t.Fatalf("search view missing %q: %q", text, view)
-		}
-	}
-	if !strings.Contains(view, "\x1b[1;37mGIT\x1b[0m") || !strings.Contains(view, "\x1b[1;37mPIP\x1b[0m") {
-		t.Fatalf("category headings are not bold, uppercase, and separated: %q", view)
-	}
-	plainLines := strings.Split(ansi.Strip(view), "\n")
-	for _, category := range []string{"GIT", "PIP"} {
-		for index, line := range plainLines {
-			if strings.TrimSpace(line) == category && index+1 < len(plainLines) && strings.TrimSpace(plainLines[index+1]) == "" {
-				break
-			}
-			if index == len(plainLines)-1 {
-				t.Fatalf("category %s is not separated from its articles: %q", category, view)
-			}
-		}
-	}
-	if !strings.Contains(view, "\x1b[34mBranches\x1b[0m") {
-		t.Fatalf("focused article title is not blue: %q", view)
-	}
-	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	model = updated.(searchModel)
-	if model.cursor != 1 {
-		t.Fatalf("cursor = %d, want second result", model.cursor)
-	}
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	model = updated.(searchModel)
-	if model.cursor != 0 {
-		t.Fatalf("cursor = %d, want first result", model.cursor)
-	}
-}
-
-func TestSearchModelScrollsResultsAndKeepsFocusedArticleVisible(t *testing.T) {
-	articles := []Article{}
-	for index := 0; index < 8; index++ {
-		articles = append(articles, Article{
-			Category:     "guides",
-			Title:        "Guide " + string(rune('A'+index)),
-			RelativePath: "guides/guide-" + string(rune('a'+index)) + ".md",
-			Content:      "Opening paragraph.",
-		})
-	}
-	model := newSearchModel(articles, 30, 8)
-	for index := 1; index < len(articles); index++ {
+	model := newSelectorModel(commands, 72, 14)
+	for range commands {
 		updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-		model = updated.(searchModel)
+		model = updated.(selectorModel)
 	}
-	view := model.View().Content
-	if !strings.Contains(view, "SEARCH GUIDES") || !strings.Contains(view, "Guide H") || !strings.Contains(view, "enter open") {
-		t.Fatalf("focused result is not visible with fixed chrome: %q", view)
+	assertGapAboveControls(t, model.View().Content, 14)
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	updated, _ = updated.(selectorModel).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(selectorModel)
+	if !model.confirming {
+		t.Fatal("confirmation box did not open")
 	}
+	assertFitsHeight(t, model.View().Content, 14)
 }
 
-func TestSearchModelResizesResultsAndKeepsThePresentationWidthCap(t *testing.T) {
-	article := Article{Category: "test", Title: "A guide title long enough to wrap at narrow widths", Content: "Text."}
-	model := newSearchModel([]Article{article}, 40, 10)
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 20})
-	model = updated.(searchModel)
-	if model.width != maxPresentationWidth || model.resultsViewport.Width() != maxPresentationWidth {
-		t.Fatalf("resized search width = %d, viewport width = %d", model.width, model.resultsViewport.Width())
-	}
-	updated, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 20})
-	model = updated.(searchModel)
-	for _, line := range strings.Split(model.resultsViewport.View(), "\n") {
-		if lipgloss.Width(line) > 30 {
-			t.Fatalf("search line width = %d, want at most 30: %q", lipgloss.Width(line), line)
-		}
-	}
-}
-
-func TestSearchModelEscapeCancelsAndEnterWithoutResultsDoesNothing(t *testing.T) {
-	model := newSearchModel(nil, 50, 10)
-	updated, command := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(searchModel)
-	if command != nil || model.resultError() != nil {
-		t.Fatal("Enter without a result changed search")
-	}
-	updated, command = model.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	model = updated.(searchModel)
-	if command == nil || !errors.Is(model.resultError(), ErrCancelled) {
-		t.Fatal("Escape did not cancel search")
-	}
-}
-
-func TestSearchModelShowsNoResultsAndCancelsFromSearch(t *testing.T) {
-	model := newSearchModel([]Article{testIndexedArticle("one.md", "One", nil, "First.")}, 72, 10)
-	model.input.SetValue("absent")
-	model.refreshResults()
-	if !strings.Contains(model.View().Content, "No matching guides.") {
-		t.Fatalf("no-results view = %q", model.View().Content)
-	}
-	updated, command := model.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	model = updated.(searchModel)
-	if !model.cancelled || command == nil || !errors.Is(model.resultError(), ErrCancelled) {
-		t.Fatalf("cancelled = %t, command = %v, error = %v", model.cancelled, command, model.resultError())
+func TestRunConfirmationDefaultsToYes(t *testing.T) {
+	model := newSelectorModel([]Command{{Name: "one"}}, 80, 24)
+	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	updated, _ = updated.(selectorModel).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, command := updated.(selectorModel).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if command == nil || !updated.(selectorModel).completed {
+		t.Fatal("Enter on the untouched confirmation did not run the selection")
 	}
 }

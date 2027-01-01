@@ -149,8 +149,8 @@ func LoadCatalog(reader io.Reader) (Catalog, error) {
 			if len(entrypoint) < 2 || entrypoint[0] != entrypointType || entrypoint[1] == "" {
 				return Catalog{}, fmt.Errorf("command %q has invalid %s entrypoint", command.Name, platform)
 			}
-			if command.Protocol == "interactive-python" && len(entrypoint) > 2 && entrypoint[2] == "" {
-				return Catalog{}, fmt.Errorf("command %q has invalid %s Python 2.7 fallback entrypoint", command.Name, platform)
+			if command.Protocol == "interactive-python" && len(entrypoint) != 2 {
+				return Catalog{}, fmt.Errorf("command %q has invalid %s entrypoint", command.Name, platform)
 			}
 		}
 		if command.Category == "" {

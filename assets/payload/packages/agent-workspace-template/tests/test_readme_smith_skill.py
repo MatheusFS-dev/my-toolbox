@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT / "skills" / "readme-smith"
 SCRIPT = SKILL_DIR / "scripts" / "build_assets.py"
 TEMPLATE = SKILL_DIR / "template" / "README.md"
-TEMPLATE_ASSETS = SKILL_DIR / "template" / "assets" / "readme"
+TEMPLATE_ASSETS = SKILL_DIR / "template" / "docs" / "assets"
 SVG = "{http://www.w3.org/2000/svg}"
 
 
@@ -150,6 +151,22 @@ class BuilderTest(unittest.TestCase):
                 with self.subTest(line=line):
                     self.assertAlmostEqual(middle, 600, delta=0.5)
 
+    def test_missing_content_names_the_new_folder(self) -> None:
+        """Point a project that still uses the old folder to the new one."""
+        with tempfile.TemporaryDirectory() as folder:
+            old = Path(folder) / "assets" / "readme" / "content.json"
+            old.parent.mkdir(parents=True)
+            old.write_text("{}", encoding="utf-8")
+            previous = os.getcwd()
+            os.chdir(folder)
+            try:
+                with self.assertRaises(SystemExit) as raised:
+                    self.builder.main()
+            finally:
+                os.chdir(previous)
+            self.assertIn("docs/assets/content.json not found", str(raised.exception))
+            self.assertEqual(old.read_text(encoding="utf-8"), "{}")
+
     def test_rejects_content_that_cannot_be_drawn(self) -> None:
         """Explain unsupported content instead of drawing a broken image."""
         step = {"verb": "Run", "rest": "it", "command": "x" * 200}
@@ -178,7 +195,7 @@ class TemplateReadmeTest(unittest.TestCase):
 
     def test_every_local_image_exists(self) -> None:
         """Resolve each image path from the template folder."""
-        images = re.findall(r'src="(assets/[^"]+)"', self.template)
+        images = re.findall(r'src="(docs/assets/[^"]+)"', self.template)
         self.assertGreater(len(images), 0)
         for image in images:
             self.assertTrue((TEMPLATE.parent / image).is_file(), image)

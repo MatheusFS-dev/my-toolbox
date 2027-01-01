@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero.svg" alt="Project Title: one line that says what the project does" width="100%">
+  <img src="docs/assets/hero.svg" alt="Project Title: one line that says what the project does" width="100%">
 </p>
 
 <p align="center">
@@ -83,7 +83,7 @@ This is the hidden content that shows when you expand the dropdown.
 Use them to show how the project works, not to repeat the table of contents.
 
 <p align="center">
-  <img src="assets/readme/flow.svg" alt="How it works: the input goes into the process and becomes the output" width="100%">
+  <img src="docs/assets/flow.svg" alt="How it works: the input goes into the process and becomes the output" width="100%">
 </p>
 
 ### 🖱️ Hover text
@@ -168,7 +168,7 @@ To set up the development environment, follow these steps:
 ### 🪜 Steps
 
 <p align="center">
-  <img src="assets/readme/install.svg" alt="Clone the repository, create a virtual environment, install the requirements, run the application" width="100%">
+  <img src="docs/assets/install.svg" alt="Clone the repository, create a virtual environment, install the requirements, run the application" width="100%">
 </p>
 
 1. **Clone the repository:**
@@ -202,7 +202,7 @@ To set up the development environment, follow these steps:
 ### 🏃 Run Instructions
 
 <p align="center">
-  <img src="assets/readme/run.svg" alt="Activate the environment, prepare the data, train the model, evaluate the result" width="100%">
+  <img src="docs/assets/run.svg" alt="Activate the environment, prepare the data, train the model, evaluate the result" width="100%">
 </p>
 
 1. **Activate the environment:**
@@ -247,7 +247,7 @@ Options:
 ## 🤝 Contributing
 
 <p align="center">
-  <img src="assets/readme/contributing.svg" alt="Fork, branch, commit, push, open a pull request, merged" width="100%">
+  <img src="docs/assets/contributing.svg" alt="Fork, branch, commit, push, open a pull request, merged" width="100%">
 </p>
 
 > [!IMPORTANT]
@@ -266,7 +266,7 @@ Contributions are what make the open-source community amazing. To contribute:
 ## 📜 License
 
 <p align="center">
-  <img src="assets/readme/license.svg" alt="General Public License: use, modify and share. Shared changes keep the same license." width="100%">
+  <img src="docs/assets/license.svg" alt="General Public License: use, modify and share. Shared changes keep the same license." width="100%">
 </p>
 
 This project is licensed under the **[General Public License](LICENSE)**.
@@ -280,7 +280,7 @@ This project is licensed under the **[General Public License](LICENSE)**.
 We thank the following people who contributed to this project:
 
 <p align="center">
-  <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira"><img src="assets/readme/people/MatheusFS-dev.svg" alt="Matheus Ferreira on GitHub" width="32%"></a>
-  <a href="https://github.com/<github-user>" title="Contributor Name"><img src="assets/readme/people/contributor-a.svg" alt="Contributor Name on GitHub" width="32%"></a>
-  <a href="https://github.com/<github-user>" title="Contributor Name"><img src="assets/readme/people/contributor-b.svg" alt="Contributor Name on GitHub" width="32%"></a>
+  <a href="https://github.com/MatheusFS-dev" title="Matheus Ferreira"><img src="docs/assets/people/MatheusFS-dev.svg" alt="Matheus Ferreira on GitHub" width="32%"></a>
+  <a href="https://github.com/<github-user>" title="Contributor Name"><img src="docs/assets/people/contributor-a.svg" alt="Contributor Name on GitHub" width="32%"></a>
+  <a href="https://github.com/<github-user>" title="Contributor Name"><img src="docs/assets/people/contributor-b.svg" alt="Contributor Name on GitHub" width="32%"></a>
 </p>

@@ -32,7 +32,7 @@ func TestResolveRequirementsUsesEnvironmentSpecificPythonAlternatives(t *testing
 		Protocol:     "interactive-python",
 		Environments: []string{"linux-native", "windows"},
 		Entrypoints: map[string][]string{
-			"linux-amd64":   {"python-script", "python3.py", "python2.py"},
+			"linux-amd64":   {"python-script", "python3.py"},
 			"windows-amd64": {"python-script", "windows.py"},
 		},
 	}
@@ -44,7 +44,7 @@ func TestResolveRequirementsUsesEnvironmentSpecificPythonAlternatives(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := capabilityIDs(linux); !reflect.DeepEqual(got, []string{"python-workspace-linux"}) {
+	if got := capabilityIDs(linux); !reflect.DeepEqual(got, []string{"python39"}) {
 		t.Fatalf("Linux requirements = %v", got)
 	}
 	if got := capabilityIDs(windows); !reflect.DeepEqual(got, []string{"python39"}) {
@@ -53,21 +53,8 @@ func TestResolveRequirementsUsesEnvironmentSpecificPythonAlternatives(t *testing
 	if windows[0].Label != "Python 3.9+" {
 		t.Fatalf("Windows Python capability label = %q, want Python 3.9+", windows[0].Label)
 	}
-	if linux[0].Label != "Python 3.9+, or Python 2.7 with toml==0.10.2" {
+	if linux[0].Label != "Python 3.9+" {
 		t.Fatalf("Linux Python capability label = %q", linux[0].Label)
-	}
-}
-
-func TestResolveRequirementsDerivesOfficialInstallerShellButNotGitHubCLI(t *testing.T) {
-	installer := Command{Name: "install-uv", Protocol: "builtin", Environments: []string{"linux-native", "windows"}}
-	linux, _ := ResolveRequirements(installer, "linux-native")
-	windows, _ := ResolveRequirements(installer, "windows")
-	github, _ := ResolveRequirements(Command{Name: "install-gh", Protocol: "builtin", Environments: []string{"linux-native"}}, "linux-native")
-	if !reflect.DeepEqual(capabilityIDs(linux), []string{"bash"}) || !reflect.DeepEqual(capabilityIDs(windows), []string{"powershell"}) {
-		t.Fatalf("installer requirements: Linux=%v Windows=%v", capabilityIDs(linux), capabilityIDs(windows))
-	}
-	if len(github) != 0 {
-		t.Fatalf("GitHub CLI requirements = %v, want none", capabilityIDs(github))
 	}
 }
 
@@ -94,7 +81,7 @@ func TestLoadCatalogRejectsInvalidCapabilityDeclarations(t *testing.T) {
 }
 
 func TestLoadCatalogRejectsExplicitDerivedCapability(t *testing.T) {
-	input := `{"commands":[{"name":"install-uv","category":"A","description":"A","package":"p","visibility":"list","protocol":"builtin","environments":["linux-native"],"requirements":{"linux-native":["bash"]},"entrypoints":{"linux-amd64":["builtin","install-uv"],"linux-arm64":["builtin","install-uv"]}}]}`
+	input := `{"commands":[{"name":"a","category":"A","description":"A","package":"p","visibility":"list","protocol":"interactive-script","environments":["linux-native"],"elevation":"sudo","requirements":{"linux-native":["sudo"]},"entrypoints":{"linux-amd64":["bash-script","a.sh"],"linux-arm64":["bash-script","a.sh"]}}]}`
 	_, err := LoadCatalog(strings.NewReader(input))
 	if err == nil || !strings.Contains(err.Error(), "derived capability") {
 		t.Fatalf("LoadCatalog() error = %v", err)

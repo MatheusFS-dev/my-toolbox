@@ -18,7 +18,6 @@ import (
 
 // BuiltinExecutor owns toolbox-provided installers and updates.
 type BuiltinExecutor interface {
-	SkipReason(name string) (string, error)
 	Run(name string, arguments []string) error
 }
 
@@ -80,14 +79,6 @@ func (executor ProcessExecutor) supportsCapability(id string) bool {
 	case "python-stress-gpu":
 		_, err := StressGPUPython(executor.Platform)
 		return err == nil
-	case "python-workspace-linux":
-		if path, err := exec.LookPath("python3"); err == nil && supportsPythonVersion(path, nil, "(3, 9) <= sys.version_info[:2]") {
-			return true
-		}
-		if path, err := exec.LookPath("python2.7"); err == nil && supportsPythonVersion(path, nil, "sys.version_info[:2] == (2, 7)") {
-			return supportsPythonVersion(path, nil, `getattr(__import__("toml"), "__version__", "") == "0.10.2"`)
-		}
-		return false
 	case "python39":
 		if executor.Environment == "windows" {
 			if path, err := exec.LookPath("py"); err == nil && supportsPythonVersion(path, []string{"-3"}, "(3, 9) <= sys.version_info[:2]") {
@@ -102,15 +93,6 @@ func (executor ProcessExecutor) supportsCapability(id string) bool {
 	case "python3":
 		path, err := exec.LookPath("python3")
 		return err == nil && supportsPythonVersion(path, nil, "sys.version_info[:2] >= (3, 0)")
-	case "opencode":
-		_, err := ResolveUserCommand("opencode", executor.Platform)
-		return err == nil
-	case "codex-plugin-management":
-		return executor.supportsPluginManagement("codex")
-	case "claude-plugin-management":
-		return executor.supportsPluginManagement("claude")
-	case "antigravity-plugin-management":
-		return executor.supportsPluginManagement("agy")
 	case "ubuntu":
 		content, err := os.ReadFile("/etc/os-release")
 		return err == nil && osReleaseIs(content, "ubuntu")
@@ -150,16 +132,6 @@ func (executor ProcessExecutor) supportsCapability(id string) bool {
 		_, err := exec.LookPath(id)
 		return err == nil
 	}
-}
-
-func (executor ProcessExecutor) supportsPluginManagement(name string) bool {
-	path, err := ResolveUserCommand(name, executor.Platform)
-	if err != nil {
-		return false
-	}
-	command := exec.Command(path, "plugin", "list")
-	ConfigureNonInteractive(command)
-	return command.Run() == nil
 }
 
 func runCapabilityCommand(name string, arguments ...string) bool {
@@ -229,7 +201,7 @@ func osReleaseVersionIs(content []byte, identifier string, versions ...string) b
 	return false
 }
 
-// Questions discovers the next configuration question or builtin preflight skip.
+// Questions discovers the next configuration question.
 //
 // Args:
 //   - command: Catalog command being configured.
@@ -238,17 +210,16 @@ func osReleaseVersionIs(content []byte, identifier string, versions ...string) b
 //     interactive scripts.
 //
 // Returns:
-//   - ProtocolResponse: Question, ready, or skipped state.
+//   - ProtocolResponse: Question or ready state.
 //   - error: Argument, entrypoint, interpreter, adapter, or protocol failure.
 func (executor ProcessExecutor) Questions(command Command, answers map[string]any, arguments []string) (ProtocolResponse, error) {
+	if command.Name == "setup-agents" {
+		return askAgents("Which agents do you want to set up?", command.Name, answers, arguments)
+	}
+	if command.Name == "install-superpowers" {
+		return askAgents("Which agents should get Superpowers?", command.Name, answers, arguments)
+	}
 	if command.Protocol == "builtin" {
-		reason, err := executor.Builtins.SkipReason(command.Name)
-		if err != nil {
-			return ProtocolResponse{}, err
-		}
-		if reason != "" {
-			return ProtocolResponse{Status: "skipped", Reason: reason}, nil
-		}
 		return ProtocolResponse{Status: "ready"}, nil
 	}
 	if command.Protocol == "interactive-python" {
@@ -308,6 +279,16 @@ func (executor ProcessExecutor) Run(command Command, answers map[string]any, arg
 		}
 		return overleafsync.RunOverleafSyncFallback(context.Background(), runner, overleafsync.CurrentDirectory(), executor.Input, executor.Output)
 	}
+	if command.Name == "install-superpowers" {
+		if len(arguments) > 0 {
+			return fmt.Errorf("command %s does not accept arguments", command.Name)
+		}
+		chosen, err := chosenAgents(command.Name, answers)
+		if err != nil {
+			return err
+		}
+		return executor.Builtins.Run(command.Name, chosen)
+	}
 	if command.Protocol == "builtin" || command.Name == "update" {
 		return executor.Builtins.Run(command.Name, arguments)
 	}
@@ -316,6 +297,13 @@ func (executor ProcessExecutor) Run(command Command, answers map[string]any, arg
 			return fmt.Errorf("command %s does not accept arguments", command.Name)
 		}
 		scriptArguments := []string(nil)
+		if command.Name == "setup-agents" {
+			chosen, err := chosenAgents(command.Name, answers)
+			if err != nil {
+				return err
+			}
+			scriptArguments = chosen
+		}
 		if len(command.DefaultArguments) > 0 {
 			answer, exists := answers[defaultArgumentsQuestionID]
 			if !exists {
@@ -414,11 +402,11 @@ func (executor ProcessExecutor) runInteractivePython(command Command, arguments 
 	if executor.Input == nil || executor.Output == nil || executor.Error == nil {
 		return fmt.Errorf("interactive command %s requires input, output, and error streams", command.Name)
 	}
-	interpreter, scriptIndex, err := selectPython(executor.Platform, entrypoint)
+	interpreter, err := selectPython(executor.Platform)
 	if err != nil {
 		return err
 	}
-	script := filepath.Join(executor.Root, filepath.FromSlash(entrypoint[scriptIndex]))
+	script := filepath.Join(executor.Root, filepath.FromSlash(entrypoint[1]))
 	processArguments := append([]string(nil), interpreter[1:]...)
 	processArguments = append(processArguments, script)
 	processArguments = append(processArguments, arguments...)
@@ -437,11 +425,11 @@ func (executor ProcessExecutor) invokeAdapter(command Command, operation string,
 	if !exists || len(entrypoint) < 2 || entrypoint[0] != "python-adapter" {
 		return ProtocolResponse{}, fmt.Errorf("command %s has no Python adapter for %s", command.Name, executor.Platform)
 	}
-	interpreter, scriptIndex, err := selectPython(executor.Platform, entrypoint)
+	interpreter, err := selectPython(executor.Platform)
 	if err != nil {
 		return ProtocolResponse{}, err
 	}
-	script := filepath.Join(executor.Root, filepath.FromSlash(entrypoint[scriptIndex]))
+	script := filepath.Join(executor.Root, filepath.FromSlash(entrypoint[1]))
 	protocolArguments := arguments
 	if protocolArguments == nil {
 		protocolArguments = []string{}
@@ -476,32 +464,23 @@ func (executor ProcessExecutor) invokeAdapter(command Command, operation string,
 	return response, nil
 }
 
-func selectPython(platform string, entrypoint []string) ([]string, int, error) {
+func selectPython(platform string) ([]string, error) {
 	if strings.HasPrefix(platform, "linux-") {
 		if path, err := exec.LookPath("python3"); err == nil && supportsPythonVersion(path, nil, "(3, 9) <= sys.version_info[:2]") {
-			return []string{path}, 1, nil
+			return []string{path}, nil
 		}
-		if path, err := exec.LookPath("python2.7"); err == nil && supportsPythonVersion(path, nil, "sys.version_info[:2] == (2, 7)") {
-			if !supportsPythonVersion(path, nil, `getattr(__import__("toml"), "__version__", "") == "0.10.2"`) {
-				return nil, 0, fmt.Errorf("Python 2.7 requires toml==0.10.2; run: python2.7 -m pip install --user toml==0.10.2")
-			}
-			if len(entrypoint) < 3 {
-				return nil, 0, fmt.Errorf("command has no Python 2.7 fallback script")
-			}
-			return []string{path}, 2, nil
-		}
-		return nil, 0, fmt.Errorf("no supported interpreter found; install Python 3.9 or newer, or Python 2.7")
+		return nil, fmt.Errorf("no supported interpreter found; install Python 3.9 or newer")
 	}
 	if platform == "windows-amd64" {
 		if path, err := exec.LookPath("py"); err == nil && supportsPythonVersion(path, []string{"-3"}, "(3, 9) <= sys.version_info[:2]") {
-			return []string{path, "-3"}, 1, nil
+			return []string{path, "-3"}, nil
 		}
 		if path, err := exec.LookPath("python"); err == nil && supportsPythonVersion(path, nil, "(3, 9) <= sys.version_info[:2]") {
-			return []string{path}, 1, nil
+			return []string{path}, nil
 		}
-		return nil, 0, fmt.Errorf("no supported interpreter found; install Python 3.9 or newer")
+		return nil, fmt.Errorf("no supported interpreter found; install Python 3.9 or newer")
 	}
-	return nil, 0, fmt.Errorf("unsupported platform %q", platform)
+	return nil, fmt.Errorf("unsupported platform %s", platform)
 }
 
 func supportsPythonVersion(path string, prefixArguments []string, condition string) bool {

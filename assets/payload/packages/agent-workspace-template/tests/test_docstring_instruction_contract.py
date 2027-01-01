@@ -12,7 +12,7 @@ class DocstringInstructionContractTest(unittest.TestCase):
 
     def test_examples_are_required_only_for_non_obvious_usage(self) -> None:
         """Reject unconditional, call-only, and placeholder examples."""
-        instructions = (ROOT / "instructions" / "global.md").read_text(
+        instructions = (ROOT / "setup-claude" / "instructions" / "global.md").read_text(
             encoding="utf-8"
         ).lower()
 

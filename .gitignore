@@ -17,7 +17,6 @@ eggs/
 lib/
 !assets/payload/packages/scripts/lib/
 !assets/payload/packages/scripts/lib/toolbox_output.sh
-!assets/payload/packages/opencode_local_llm/src/lib/
 lib64/
 parts/
 sdist/
@@ -258,6 +257,5 @@ assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-l
 assets/payload/packages/agent-workspace-template/skills/scribe/assets/response-letter.synctex.gz
 assets/payload/packages/agent-workspace-template/**/superpowers/
 
-# Bundled local LLM runtime build outputs
-assets/payload/packages/opencode_local_llm/src/local-setup
-assets/payload/packages/opencode_local_llm/src/downloader/local-downloader
+# Private working notes; release.sh stages every non-ignored file.
+/temp/

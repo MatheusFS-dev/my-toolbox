@@ -59,19 +59,31 @@ func writeActiveTestCatalog(t *testing.T, dataRoot, version string, catalog Cata
 	}
 }
 
-func TestOnlyGlobalAgentSetupsAreRemembered(t *testing.T) {
-	executor := &fakeExecutor{responses: map[string][]ProtocolResponse{"install-codex": {{Status: "skipped", Reason: "already installed"}}}}
-	ui := &fakeUI{selected: []string{"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode", "setup-agents-project", "install-codex", "install-monitor", "install-superpowers-codex"}}
-	app, dataRoot, _ := refreshTestApp(t, ui, executor, "setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode", "setup-agents-project", "install-codex", "install-monitor", "install-superpowers-codex")
+// rememberAlso adds remembered tools, so order and failure handling can be tested with several.
+func rememberAlso(t *testing.T, names ...string) {
+	t.Helper()
+	original := rememberedTools
+	t.Cleanup(func() { rememberedTools = original })
+	rememberedTools = map[string]bool{}
+	for name := range original {
+		rememberedTools[name] = true
+	}
+	for _, name := range names {
+		rememberedTools[name] = true
+	}
+}
+
+func TestOnlySetupAgentsIsRemembered(t *testing.T) {
+	executor := &fakeExecutor{responses: map[string][]ProtocolResponse{"install-stress-gpu": {{Status: "skipped", Reason: "already installed"}}}}
+	ui := &fakeUI{selected: []string{"setup-agents", "copy-default-agents-files", "install-stress-gpu", "install-monitor"}}
+	app, dataRoot, _ := refreshTestApp(t, ui, executor, "setup-agents", "copy-default-agents-files", "install-stress-gpu", "install-monitor")
 	if err := app.Execute([]string{"list"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode"} {
-		if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", name)); err != nil {
-			t.Fatalf("marker %s: %v", name, err)
-		}
+	if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents")); err != nil {
+		t.Fatalf("marker: %v", err)
 	}
-	for _, name := range []string{"setup-agents-project", "install-codex", "install-monitor", "install-superpowers-codex"} {
+	for _, name := range []string{"copy-default-agents-files", "install-stress-gpu", "install-monitor"} {
 		if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", name)); !os.IsNotExist(err) {
 			t.Fatalf("unexpected marker %s: %v", name, err)
 		}
@@ -84,15 +96,15 @@ func TestFailedAndCancelledCommandsAreNotRemembered(t *testing.T) {
 		ui       *fakeUI
 		executor *fakeExecutor
 	}{
-		{"failure", &fakeUI{}, &fakeExecutor{fail: "setup-agents-codex"}},
-		{"cancellation", &fakeUI{err: ErrCancelled}, &fakeExecutor{responses: map[string][]ProtocolResponse{"setup-agents-codex": {{Status: "question", Question: &Question{ID: "choice", Type: "confirm", Title: "Continue?"}}}}}},
+		{"failure", &fakeUI{}, &fakeExecutor{fail: "setup-agents"}},
+		{"cancellation", &fakeUI{err: ErrCancelled}, &fakeExecutor{responses: map[string][]ProtocolResponse{"setup-agents": {{Status: "question", Question: &Question{ID: "choice", Type: "confirm", Title: "Continue?"}}}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app, dataRoot, _ := refreshTestApp(t, tc.ui, tc.executor, "setup-agents-codex")
-			if err := app.Execute([]string{"setup-agents-codex"}); err == nil {
+			app, dataRoot, _ := refreshTestApp(t, tc.ui, tc.executor, "setup-agents")
+			if err := app.Execute([]string{"setup-agents"}); err == nil {
 				t.Fatal("expected error")
 			}
-			if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents-codex")); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents")); !os.IsNotExist(err) {
 				t.Fatalf("unexpected marker: %v", err)
 			}
 		})
@@ -102,8 +114,9 @@ func TestFailedAndCancelledCommandsAreNotRemembered(t *testing.T) {
 func TestUpdateOffersRememberedCommandsInCatalogOrder(t *testing.T) {
 	ui := &fakeUI{answers: map[string]any{"refresh-remembered-tools": true}}
 	executor := &fakeExecutor{}
-	app, dataRoot, output := refreshTestApp(t, ui, executor, "setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode")
-	for _, name := range []string{"setup-agents-antigravity", "setup-agents-claude", "setup-agents-codex", "setup-agents-opencode"} {
+	rememberAlso(t, "setup-alacritty", "setup-kitty")
+	app, dataRoot, output := refreshTestApp(t, ui, executor, "setup-agents", "setup-alacritty", "setup-kitty")
+	for _, name := range []string{"setup-kitty", "setup-alacritty", "setup-agents"} {
 		path := filepath.Join(dataRoot, "used-tools", name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -117,29 +130,30 @@ func TestUpdateOffersRememberedCommandsInCatalogOrder(t *testing.T) {
 	if err := app.Execute([]string{"update"}); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(runs, []string{"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode"}) {
+	if !reflect.DeepEqual(runs, []string{"setup-agents", "setup-alacritty", "setup-kitty"}) {
 		t.Fatalf("runs = %v", runs)
 	}
-	if !strings.Contains(output.String(), "setup-agents-codex, setup-agents-claude, setup-agents-antigravity, setup-agents-opencode") {
+	if !strings.Contains(output.String(), "setup-agents, setup-alacritty, setup-kitty") {
 		t.Fatalf("output = %q", output.String())
 	}
 }
 
 func TestUpdateUsesNewCatalogOrder(t *testing.T) {
 	ui := &fakeUI{answers: map[string]any{"refresh-remembered-tools": true}}
-	app, dataRoot, _ := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents-codex", "setup-agents-claude")
-	for _, name := range []string{"setup-agents-codex", "setup-agents-claude"} {
+	rememberAlso(t, "setup-alacritty")
+	app, dataRoot, _ := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents", "setup-alacritty")
+	for _, name := range []string{"setup-agents", "setup-alacritty"} {
 		if err := rememberTool("linux-amd64", name); err != nil {
 			t.Fatal(err)
 		}
 	}
-	writeActiveTestCatalog(t, dataRoot, "0.1.2", testCatalog("setup-agents-claude", "setup-agents-codex"))
+	writeActiveTestCatalog(t, dataRoot, "0.1.2", testCatalog("setup-alacritty", "setup-agents"))
 	runs := []string{}
 	app.refreshRunner = func(name string) error { runs = append(runs, name); return nil }
 	if err := app.Execute([]string{"update"}); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(runs, []string{"setup-agents-claude", "setup-agents-codex"}) {
+	if !reflect.DeepEqual(runs, []string{"setup-alacritty", "setup-agents"}) {
 		t.Fatalf("runs = %v", runs)
 	}
 }
@@ -147,8 +161,8 @@ func TestUpdateUsesNewCatalogOrder(t *testing.T) {
 func TestUpdateNoHistoryAndDeclineDoNotRefresh(t *testing.T) {
 	for _, history := range []bool{false, true} {
 		ui := &fakeUI{answers: map[string]any{"refresh-remembered-tools": false}}
-		app, dataRoot, _ := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents-codex", "install-codex")
-		obsoleteMarker := filepath.Join(dataRoot, "used-tools", "install-codex")
+		app, dataRoot, _ := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents", "install-stress-gpu")
+		obsoleteMarker := filepath.Join(dataRoot, "used-tools", "install-stress-gpu")
 		if err := os.MkdirAll(filepath.Dir(obsoleteMarker), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +170,7 @@ func TestUpdateNoHistoryAndDeclineDoNotRefresh(t *testing.T) {
 			t.Fatal(err)
 		}
 		if history {
-			path := filepath.Join(dataRoot, "used-tools", "setup-agents-codex")
+			path := filepath.Join(dataRoot, "used-tools", "setup-agents")
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -179,11 +193,11 @@ func TestUpdateNoHistoryAndDeclineDoNotRefresh(t *testing.T) {
 }
 
 func TestGlobalAgentSetupIsRemembered(t *testing.T) {
-	app, dataRoot, _ := refreshTestApp(t, &fakeUI{}, &fakeExecutor{}, "setup-agents-codex")
-	if err := app.Execute([]string{"setup-agents-codex"}); err != nil {
+	app, dataRoot, _ := refreshTestApp(t, &fakeUI{}, &fakeExecutor{}, "setup-agents")
+	if err := app.Execute([]string{"setup-agents"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents-codex")); err != nil {
+	if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -239,21 +253,6 @@ func TestUpdateAutomaticallyInstallsOnlyOlderMonitor(t *testing.T) {
 	}
 }
 
-type alwaysSkippedBuiltins struct{}
-
-func (alwaysSkippedBuiltins) SkipReason(string) (string, error) { return "already installed", nil }
-func (alwaysSkippedBuiltins) Run(string, []string) error        { return nil }
-
-func TestRefreshKeepsBuiltinSkip(t *testing.T) {
-	executor := ProcessExecutor{Builtins: alwaysSkippedBuiltins{}}
-	for _, tc := range []struct{ name, want string }{{"install-codex", "skipped"}, {"install-superpowers-codex", "skipped"}} {
-		response, err := executor.Questions(Command{Name: tc.name, Protocol: "builtin"}, nil, nil)
-		if err != nil || response.Status != tc.want {
-			t.Fatalf("%s response = %#v, %v", tc.name, response, err)
-		}
-	}
-}
-
 func TestActiveToolRunsNewPayloadAndPreservesMarkers(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture uses Unix executable")
@@ -268,7 +267,7 @@ func TestActiveToolRunsNewPayloadAndPreservesMarkers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := rememberTool("linux-amd64", "setup-agents-codex"); err != nil {
+	if err := rememberTool("linux-amd64", "setup-agents"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "current.txt"), []byte("0.1.2\n"), 0o600); err != nil {
@@ -279,13 +278,13 @@ func TestActiveToolRunsNewPayloadAndPreservesMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := &bytes.Buffer{}
-	if err := runActiveTool("linux-amd64", "setup-agents-codex", output, output); err != nil {
+	if err := runActiveTool("linux-amd64", "setup-agents", output, output); err != nil {
 		t.Fatal(err)
 	}
-	if output.String() != "setup-agents-codex" {
+	if output.String() != "setup-agents" {
 		t.Fatalf("new payload output = %q", output.String())
 	}
-	if _, err := os.Stat(filepath.Join(root, "used-tools", "setup-agents-codex")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "used-tools", "setup-agents")); err != nil {
 		t.Fatalf("marker lost: %v", err)
 	}
 }
@@ -294,8 +293,8 @@ func TestAlreadyCurrentUpdateStillOffersRefresh(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Linux update preflight requires Bash")
 	}
-	app, _, output := refreshTestApp(t, &fakeUI{answers: map[string]any{"refresh-remembered-tools": true}}, &fakeExecutor{}, "setup-agents-codex")
-	if err := rememberTool("linux-amd64", "setup-agents-codex"); err != nil {
+	app, _, output := refreshTestApp(t, &fakeUI{answers: map[string]any{"refresh-remembered-tools": true}}, &fakeExecutor{}, "setup-agents")
+	if err := rememberTool("linux-amd64", "setup-agents"); err != nil {
 		t.Fatal(err)
 	}
 	builtins := NewToolboxBuiltins("", "linux-amd64", "0.1.2", output)
@@ -311,7 +310,7 @@ func TestAlreadyCurrentUpdateStillOffersRefresh(t *testing.T) {
 	if err := app.Execute([]string{"update"}); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(runs, []string{"setup-agents-codex"}) {
+	if !reflect.DeepEqual(runs, []string{"setup-agents"}) {
 		t.Fatalf("runs = %v", runs)
 	}
 }
@@ -321,17 +320,17 @@ func TestUpgradeRefreshUsesNewPayload(t *testing.T) {
 		t.Skip("shell fixture uses Unix installer")
 	}
 	ui := &fakeUI{answers: map[string]any{"refresh-remembered-tools": true}}
-	app, dataRoot, output := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents-codex")
+	app, dataRoot, output := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents")
 	oldRoot := filepath.Join(dataRoot, "versions", "0.1.1")
 	newRoot := filepath.Join(dataRoot, "versions", "0.1.2")
-	writeActiveTestCatalog(t, dataRoot, "0.1.2", testCatalog("setup-agents-codex", "install-monitor"))
+	writeActiveTestCatalog(t, dataRoot, "0.1.2", testCatalog("setup-agents", "install-monitor"))
 	if err := os.WriteFile(filepath.Join(dataRoot, "current.txt"), []byte("0.1.1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(oldRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := rememberTool("linux-amd64", "setup-agents-codex"); err != nil {
+	if err := rememberTool("linux-amd64", "setup-agents"); err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
@@ -377,21 +376,22 @@ func TestUpgradeRefreshUsesNewPayload(t *testing.T) {
 	if err := app.Execute([]string{"update"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.String(), "new payload: install-monitor\n") || !strings.Contains(output.String(), "new payload: setup-agents-codex\n") {
+	if !strings.Contains(output.String(), "new payload: install-monitor\n") || !strings.Contains(output.String(), "new payload: setup-agents\n") {
 		t.Fatalf("output = %q", output.String())
 	}
-	if strings.Index(output.String(), "new payload: install-monitor") > strings.Index(output.String(), "new payload: setup-agents-codex") {
+	if strings.Index(output.String(), "new payload: install-monitor") > strings.Index(output.String(), "new payload: setup-agents") {
 		t.Fatalf("Monitor was updated after setup refresh: %q", output.String())
 	}
-	if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents-codex")); err != nil {
+	if _, err := os.Stat(filepath.Join(dataRoot, "used-tools", "setup-agents")); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestRefreshFailureReportsRemainingCommands(t *testing.T) {
 	ui := &fakeUI{answers: map[string]any{"refresh-remembered-tools": true}}
-	app, dataRoot, output := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode")
-	for _, name := range []string{"setup-agents-codex", "setup-agents-claude", "setup-agents-antigravity", "setup-agents-opencode"} {
+	rememberAlso(t, "setup-alacritty", "setup-kitty")
+	app, dataRoot, output := refreshTestApp(t, ui, &fakeExecutor{}, "setup-agents", "setup-alacritty", "setup-kitty")
+	for _, name := range []string{"setup-agents", "setup-alacritty", "setup-kitty"} {
 		path := filepath.Join(dataRoot, "used-tools", name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -403,7 +403,7 @@ func TestRefreshFailureReportsRemainingCommands(t *testing.T) {
 	runs := []string{}
 	app.refreshRunner = func(name string) error {
 		runs = append(runs, name)
-		if name == "setup-agents-claude" {
+		if name == "setup-alacritty" {
 			return errors.New("failed")
 		}
 		return nil
@@ -411,10 +411,10 @@ func TestRefreshFailureReportsRemainingCommands(t *testing.T) {
 	if err := app.Execute([]string{"update"}); err == nil {
 		t.Fatal("expected refresh failure")
 	}
-	if !reflect.DeepEqual(runs, []string{"setup-agents-codex", "setup-agents-claude"}) {
+	if !reflect.DeepEqual(runs, []string{"setup-agents", "setup-alacritty"}) {
 		t.Fatalf("runs = %v", runs)
 	}
-	for _, expected := range []string{"executed: setup-agents-codex", "failed: setup-agents-claude", "not run: setup-agents-antigravity"} {
+	for _, expected := range []string{"executed: setup-agents", "failed: setup-alacritty", "not run: setup-kitty"} {
 		if !strings.Contains(output.String(), expected) {
 			t.Fatalf("output missing %q: %q", expected, output.String())
 		}

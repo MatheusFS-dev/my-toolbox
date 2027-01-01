@@ -35,8 +35,3 @@ func loadMacro(root, subpackage, path string) (Macro, error) {
 type DefaultMacroWorkflow = macros.DefaultMacroWorkflow
 
 func probeAutoHotkeyV2(candidate string) error { return macros.ProbeAutoHotkeyV2(candidate) }
-func findYdotool(home string) (string, error)  { return macros.FindYdotool(home) }
-func probeYdotool(path string) error           { return macros.ProbeYdotool(path) }
-func startYdotoolDaemon(daemon, socket, home string, needsSudo bool, output io.Writer) (string, error) {
-	return macros.StartYdotoolDaemon(daemon, socket, home, needsSudo, output)
-}

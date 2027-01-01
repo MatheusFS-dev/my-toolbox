@@ -11,32 +11,11 @@ cp -R "$repository_root/assets/payload/completions" "$test_root/payload/completi
 mkdir -p "$test_root/payload/packages/macros/autohotkey" "$test_root/payload/packages/ssh_tools"
 cp "$repository_root/assets/payload/packages/ssh_tools/direct_link.py" "$test_root/payload/packages/ssh_tools/"
 cp "$repository_root/assets/payload/packages/toolbox_output.py" "$test_root/payload/packages/"
-cp "$repository_root/assets/payload/packages/macros/autohotkey/press_key_after_x_ms.ahk" "$repository_root/assets/payload/packages/macros/autohotkey/press_key_after_x_ms.json" "$test_root/payload/packages/macros/autohotkey/"
 cp "$repository_root/assets/payload/packages/macros/autohotkey/paste_screenshot_path.ahk" "$repository_root/assets/payload/packages/macros/autohotkey/paste_screenshot_path.json" "$test_root/payload/packages/macros/autohotkey/"
 [ -f "$test_root/payload/packages/macros/autohotkey/paste_screenshot_path.ahk" ] || { printf '%s\n' 'Fixture is missing Paste Screenshot Path.' >&2; exit 1; }
-printf '%s\n' '0.1.5' > "$test_root/payload/version.txt"
+printf '%s\n' '3.0.5' > "$test_root/payload/version.txt"
 printf '%s\n' '#!/bin/sh' 'exit 0' > "$test_root/payload/tb"
 chmod 755 "$test_root/payload/tb"
-mkdir -p "$test_root/payload/libexec"
-# Fixture arguments and environment variables expand when the staged reader runs.
-# shellcheck disable=SC2016
-printf '%s\n' '#!/bin/sh' \
-    '[ "$#" -eq 1 ] && [ "$1" = --tb-self-check ] || exit 91' \
-    'case "$0" in */versions/.install-0.1.5.*/libexec/tb-markdown-reader) ;; *) exit 92 ;; esac' \
-    '[ -z "${READER_CHECK_LOG:-}" ] || printf "%s\n" "$0" "$@" > "$READER_CHECK_LOG"' \
-    'if [ -n "${UPDATE_ACTIVE_ROOT:-}" ]; then' \
-    '  [ -f "$UPDATE_ACTIVE_ROOT/versions/0.1.4/tb" ] || exit 93' \
-    '  [ "$(sed -n "1p" "$UPDATE_ACTIVE_ROOT/current.txt")" = 0.1.4 ] || exit 94' \
-    '  cmp "$HOME/.local/bin/tb" "$UPDATE_WRAPPER_BEFORE" || exit 95' \
-    '  [ ! -e "$UPDATE_ACTIVE_ROOT/versions/0.1.5" ] || exit 96' \
-    'fi' \
-    'if [ -n "${READER_READY_FILE:-}" ]; then' \
-    '  : > "$READER_READY_FILE"' \
-    '  while [ ! -e "$READER_RELEASE_FILE" ]; do sleep 0.02; done' \
-    'fi' \
-    'exit "${READER_EXIT_CODE:-0}"' > "$test_root/payload/libexec/tb-markdown-reader"
-# Extraction must repair an archive whose reader is not executable.
-chmod 600 "$test_root/payload/libexec/tb-markdown-reader"
 python3 - "$repository_root/assets/payload/commands.json" "$test_root/payload" <<'PY'
 import json
 import pathlib
@@ -51,12 +30,11 @@ for command in catalog["commands"]:
         path = root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("fixture\n", encoding="utf-8")
-requirements = root / "packages/agent-workspace-template/scripts/linux/python2/requirements.txt"
-requirements.parent.mkdir(parents=True, exist_ok=True)
-requirements.write_text("toml==0.10.2\n", encoding="utf-8")
-article = root / "packages/search/articles/test/fixture.md"
-article.parent.mkdir(parents=True, exist_ok=True)
-article.write_text("# Fixture Guide\n", encoding="utf-8")
+# The setup script loads these, so they are not catalog entrypoints.
+for agent in ("codex", "claude", "antigravity"):
+    path = root / f"packages/agent-workspace-template/setup-{agent}/scripts/linux/python3/install_{agent}.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("fixture\n", encoding="utf-8")
 PY
 tar -C "$test_root/payload" -czf "$test_root/downloads/toolbox-linux-amd64.tar.gz" .
 (
@@ -86,7 +64,7 @@ while [ "$#" -gt 0 ]; do
 done
 case "$url" in
     */api.github.com/*) printf 'API rate limit exceeded\n' >&2; exit 22 ;;
-    */releases/latest) printf 'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/%s' "${FIXTURE_RELEASE_TAG:-v0.1.5}" ;;
+    */releases/latest) printf 'https://github.com/MatheusFS-dev/my-toolbox/releases/tag/%s' "${FIXTURE_RELEASE_TAG:-v3.0.5}" ;;
     */toolbox-linux-amd64.tar.gz.sha256) cp "$FIXTURE_DOWNLOADS/toolbox-linux-amd64.tar.gz.sha256" "$output" ;;
     */toolbox-linux-amd64.tar.gz) cp "$FIXTURE_DOWNLOADS/toolbox-linux-amd64.tar.gz" "$output" ;;
     *) printf 'Unexpected fixture URL: %s\n' "$url" >&2; exit 1 ;;
@@ -110,9 +88,27 @@ if [ "${FAIL_CURRENT_MOVE:-0}" -eq 1 ] && [ "$#" -eq 2 ]; then
         */current.txt) exit 1 ;;
     esac
 fi
+if [ "$#" -eq 2 ]; then
+    case "$2" in
+        */versions/3.0.5)
+            [ -z "${MOVE_LOG:-}" ] || printf '%s\n' "$2" > "$MOVE_LOG"
+            if [ -n "${UPDATE_ACTIVE_ROOT:-}" ]; then
+                [ -f "$UPDATE_ACTIVE_ROOT/versions/3.0.4/tb" ] || exit 93
+                [ "$(sed -n "1p" "$UPDATE_ACTIVE_ROOT/current.txt")" = 3.0.4 ] || exit 94
+                cmp "$HOME/.local/bin/tb" "$UPDATE_WRAPPER_BEFORE" || exit 95
+                [ ! -e "$UPDATE_ACTIVE_ROOT/versions/3.0.5" ] || exit 96
+            fi
+            if [ -n "${PAUSE_READY_FILE:-}" ]; then
+                : > "$PAUSE_READY_FILE"
+                while [ ! -e "$PAUSE_RELEASE_FILE" ]; do sleep 0.02; done
+                kill -0 "$PPID" 2>/dev/null || exit 1
+            fi
+            ;;
+    esac
+fi
 if [ "${FAIL_VERSION_MOVE:-0}" -eq 1 ] && [ "$#" -eq 2 ]; then
     case "$2" in
-        */versions/0.1.5)
+        */versions/3.0.5)
             /bin/mv ${move_option:+"$move_option"} "$@" || exit 1
             exit 1
             ;;
@@ -120,10 +116,10 @@ if [ "${FAIL_VERSION_MOVE:-0}" -eq 1 ] && [ "$#" -eq 2 ]; then
 fi
 if [ "${FOREIGN_VERSION_MOVE:-0}" -eq 1 ] && [ "$#" -eq 2 ]; then
     case "$2" in
-        */versions/0.1.5)
+        */versions/3.0.5)
             mkdir -p "$2"
-            cp "$2/../0.1.4/tb" "$2/tb"
-            printf '0.1.5\n' > "$2/../../current.txt"
+            cp "$2/../3.0.4/tb" "$2/tb"
+            printf '3.0.5\n' > "$2/../../current.txt"
             exit 1
             ;;
     esac
@@ -172,113 +168,90 @@ case "$quiet_archive" in
         ;;
 esac
 
-for reader_case in missing failed symlink directory-symlink; do
-    reader_payload="$test_root/reader-$reader_case-payload"
-    reader_downloads="$test_root/reader-$reader_case-downloads"
-    reader_exit_code=0
-    mkdir -p "$reader_downloads"
-    cp -R "$test_root/payload" "$reader_payload"
-    case "$reader_case" in
-        missing) rm "$reader_payload/libexec/tb-markdown-reader" ;;
-        failed) reader_exit_code=23 ;;
-        symlink)
-            mv "$reader_payload/libexec/tb-markdown-reader" "$reader_payload/reader-target"
-            ln -s ../reader-target "$reader_payload/libexec/tb-markdown-reader"
-            ;;
-        directory-symlink)
-            mv "$reader_payload/libexec" "$reader_payload/reader-target"
-            ln -s reader-target "$reader_payload/libexec"
-            ;;
-    esac
-    tar -C "$reader_payload" -czf "$reader_downloads/toolbox-linux-amd64.tar.gz" .
+missing_downloads="$test_root/missing-file-downloads"
+mkdir -p "$missing_downloads"
+cp -R "$test_root/payload" "$test_root/payload-missing-file"
+rm "$test_root/payload-missing-file/packages/others/create_project_template.py"
+tar -C "$test_root/payload-missing-file" -czf "$missing_downloads/toolbox-linux-amd64.tar.gz" .
+(
+    cd "$missing_downloads"
+    sha256sum toolbox-linux-amd64.tar.gz > toolbox-linux-amd64.tar.gz.sha256
+)
+
+# A package lacking any one of the three setup folders is incomplete.
+for setup in codex claude antigravity; do
+    setup_downloads="$test_root/missing-setup-$setup-downloads"
+    setup_payload="$test_root/payload-missing-setup-$setup"
+    setup_home="$test_root/missing-setup-$setup-home"
+    mkdir -p "$setup_downloads" "$setup_home"
+    cp -R "$test_root/payload" "$setup_payload"
+    rm -r "$setup_payload/packages/agent-workspace-template/setup-$setup"
+    tar -C "$setup_payload" -czf "$setup_downloads/toolbox-linux-amd64.tar.gz" .
     (
-        cd "$reader_downloads"
+        cd "$setup_downloads"
         sha256sum toolbox-linux-amd64.tar.gz > toolbox-linux-amd64.tar.gz.sha256
     )
-    for installation_state in fresh existing; do
-        reader_home="$test_root/reader-$reader_case-$installation_state-home"
-        reader_data="$reader_home/.local/share/my-toolbox"
-        mkdir -p "$reader_home"
-        if [ "$installation_state" = existing ]; then
-            # The bootstrap stages only without current.txt; retain an older
-            # version and all surrounding installation files on this path.
-            mkdir -p "$reader_data/versions/0.1.4" "$reader_data/completions" "$reader_home/.local/bin"
-            printf '%s\n' 'old executable' > "$reader_data/versions/0.1.4/tb"
-            printf '%s\n' 'old wrapper' > "$reader_home/.local/bin/tb"
-            printf '%s\n' 'old completion' > "$reader_data/completions/tb.bash"
-            printf '%s\n' 'old bash profile' > "$reader_home/.bashrc"
-            printf '%s\n' 'old zsh profile' > "$reader_home/.zshrc"
-            cp -Rp "$reader_home" "$reader_home.before"
-        fi
-        if HOME="$reader_home" ZDOTDIR="$reader_home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$reader_downloads" READER_EXIT_CODE="$reader_exit_code" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/reader.out" 2>&1; then
-            printf 'Installer accepted %s reader for %s installation.\n' "$reader_case" "$installation_state" >&2
+    if HOME="$setup_home" ZDOTDIR="$setup_home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$setup_downloads" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/missing-setup.out" 2>&1; then
+        printf 'Installer accepted a package without setup-%s.\n' "$setup" >&2
+        exit 1
+    fi
+    grep -F "agent-workspace-template/setup-$setup/" "$test_root/missing-setup.out" >/dev/null || { cat "$test_root/missing-setup.out" >&2; exit 1; }
+done
+
+installed_home="$test_root/installed-home"
+installed_data="$installed_home/.local/share/my-toolbox"
+mkdir -p "$installed_home"
+HOME="$installed_home" ZDOTDIR="$installed_home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$test_root/downloads" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/installed.out" 2>&1
+[ -f "$installed_data/versions/3.0.5/tb" ] || { printf 'A package without the reader did not install.\n' >&2; exit 1; }
+# An active installation still takes the existing completion repair shortcut.
+cp -Rp "$installed_home" "$installed_home.before"
+HOME="$installed_home" ZDOTDIR="$installed_home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$missing_downloads" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/current.out" 2>&1
+diff -r "$installed_home.before" "$installed_home"
+grep -F 'is already installed' "$test_root/current.out" >/dev/null || { printf 'Installer changed the existing current-file shortcut.\n' >&2; exit 1; }
+grep -F 'If tb is not recognized, add it to PATH:' "$test_root/installed.out" >/dev/null
+grep -F 'If tb is not recognized, add it to PATH:' "$test_root/current.out" >/dev/null
+
+# Version 3.0.0 never installs over 2.x, neither by install command nor update.
+for old_version in 2.6.0 2.5.12-local.20261231142212; do
+    for old_update in 0 1; do
+        old_home="$test_root/old-$old_version-$old_update-home"
+        cp -Rp "$installed_home" "$old_home"
+        printf '%s\n' "$old_version" > "$old_home/.local/share/my-toolbox/current.txt"
+        cp -Rp "$old_home" "$old_home.before"
+        old_status=0
+        HOME="$old_home" ZDOTDIR="$old_home" TMPDIR="$test_root/tmp" TOOLBOX_UPDATE="$old_update" \
+            TOOLBOX_EXPECTED_VERSION=3.0.5 FIXTURE_DOWNLOADS="$test_root/downloads" \
+            PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/old.out" 2>&1 || old_status=$?
+        expected_message="my-toolbox 3.0.0 is incompatible with the installed version $old_version. Run \"tb uninstall\", then install again."
+        if [ "$old_status" -ne 1 ] || ! grep -F "$expected_message" "$test_root/old.out" >/dev/null; then
+            printf 'Installer did not refuse %s (update=%s).\n' "$old_version" "$old_update" >&2
+            cat "$test_root/old.out" >&2
             exit 1
         fi
-        if ! grep -F 'install ERROR] Stage 5/7: extraction/validation' "$test_root/reader.out" >/dev/null ||
-            ! grep -F 'reader' "$test_root/reader.out" >/dev/null; then
-            printf 'Reader failure did not identify staged reader validation.\n' >&2
-            cat "$test_root/reader.out" >&2
-            exit 1
-        fi
-        if [ -e "$reader_data/current.txt" ] || [ -e "$reader_data/versions/0.1.5" ] ||
-            find "$reader_data/versions" "$test_root/tmp" -mindepth 1 -name '.install-*' -print | grep . >/dev/null; then
-            printf 'Reader validation failure left publication or staging files.\n' >&2
-            exit 1
-        fi
-        if [ "$installation_state" = existing ]; then
-            diff -r "$reader_home.before" "$reader_home"
-        elif [ -e "$reader_home/.local/bin" ] || [ -e "$reader_data/completions" ] ||
-            [ -e "$reader_home/.bashrc" ] || [ -e "$reader_home/.zshrc" ]; then
-            printf 'Fresh reader validation failure published installation files.\n' >&2
-            exit 1
-        fi
+        diff -r "$old_home.before" "$old_home"
     done
 done
 
-reader_home="$test_root/reader-success-home"
-reader_data="$reader_home/.local/share/my-toolbox"
-mkdir -p "$reader_home"
-HOME="$reader_home" ZDOTDIR="$reader_home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$test_root/downloads" READER_CHECK_LOG="$test_root/reader-check.log" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/reader-success.out" 2>&1
-if [ ! -f "$test_root/reader-check.log" ] ||
-    [ "$(sed -n '2p' "$test_root/reader-check.log")" != --tb-self-check ] ||
-    [ "$(stat -c '%a' "$reader_data/versions/0.1.5/libexec/tb-markdown-reader")" != 755 ]; then
-    printf 'Installer did not validate the staged reader and repair its mode to 755.\n' >&2
-    exit 1
-fi
-# An active installation still takes the existing completion repair shortcut.
-cp -Rp "$reader_home" "$reader_home.before"
-rm "$test_root/reader-check.log"
-HOME="$reader_home" ZDOTDIR="$reader_home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$test_root/reader-missing-downloads" READER_EXIT_CODE=23 READER_CHECK_LOG="$test_root/reader-check.log" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/reader-current.out" 2>&1
-diff -r "$reader_home.before" "$reader_home"
-if [ -e "$test_root/reader-check.log" ] || ! grep -F 'is already installed' "$test_root/reader-current.out" >/dev/null; then
-    printf 'Installer changed the existing current-file shortcut.\n' >&2
-    exit 1
-fi
-grep -F 'If tb is not recognized, add it to PATH:' "$test_root/reader-success.out" >/dev/null
-grep -F 'If tb is not recognized, add it to PATH:' "$test_root/reader-current.out" >/dev/null
-
-for update_case in failed missing mismatch missing-expected version-move current-move activation-signal completion same success; do
+for update_case in missing mismatch missing-expected version-move current-move activation-signal completion same success; do
     update_home="$test_root/update-$update_case-home"
-    cp -Rp "$reader_home" "$update_home"
+    cp -Rp "$installed_home" "$update_home"
     for update_profile in .bashrc .zshrc; do
-        sed "s|$reader_home|$update_home|g" "$update_home/$update_profile" > "$test_root/profile-candidate"
+        sed "s|$installed_home|$update_home|g" "$update_home/$update_profile" > "$test_root/profile-candidate"
         cp "$test_root/profile-candidate" "$update_home/$update_profile"
     done
     update_data="$update_home/.local/share/my-toolbox"
-    mv "$update_data/versions/0.1.5" "$update_data/versions/0.1.4"
-    printf '0.1.4\n' > "$update_data/versions/0.1.4/version.txt"
-    printf '0.1.4\n' > "$update_data/current.txt"
-    update_expected=0.1.5
+    mv "$update_data/versions/3.0.5" "$update_data/versions/3.0.4"
+    printf '3.0.4\n' > "$update_data/versions/3.0.4/version.txt"
+    printf '3.0.4\n' > "$update_data/current.txt"
+    update_expected=3.0.5
     update_downloads="$test_root/downloads"
-    update_reader_exit=0
     update_fail_version=0
     update_fail_current=0
     update_fail_after_current=0
     update_failure_stage=5
     case "$update_case" in
-        failed) update_reader_exit=23 ;;
-        missing) update_downloads="$test_root/reader-missing-downloads" ;;
-        mismatch) update_expected=0.1.6; update_failure_stage=2 ;;
+        missing) update_downloads="$missing_downloads" ;;
+        mismatch) update_expected=3.0.6; update_failure_stage=2 ;;
         missing-expected) update_expected=; update_failure_stage=1 ;;
         version-move) update_fail_version=1; update_failure_stage=6 ;;
         current-move) update_fail_current=1; update_failure_stage=7 ;;
@@ -287,15 +260,14 @@ for update_case in failed missing mismatch missing-expected version-move current
             printf 'unrelated\n# >>> my-toolbox completion >>>\n' > "$update_home/.bashrc"
             update_failure_stage=7
             ;;
-        same) update_expected=0.1.4; update_downloads="$test_root/nonexistent-downloads" ;;
+        same) update_expected=3.0.4; update_downloads="$test_root/nonexistent-downloads" ;;
     esac
     cp -Rp "$update_home" "$update_home.before"
     update_status=0
     HOME="$update_home" ZDOTDIR="$update_home" TMPDIR="$test_root/tmp" \
         TOOLBOX_UPDATE=1 TOOLBOX_EXPECTED_VERSION="$update_expected" \
         UPDATE_ACTIVE_ROOT="$update_data" UPDATE_WRAPPER_BEFORE="$update_home.before/.local/bin/tb" \
-        FIXTURE_DOWNLOADS="$update_downloads" READER_EXIT_CODE="$update_reader_exit" \
-        READER_CHECK_LOG="$test_root/update-$update_case-reader.log" \
+        FIXTURE_DOWNLOADS="$update_downloads" \
         FAIL_VERSION_MOVE="$update_fail_version" FAIL_CURRENT_MOVE="$update_fail_current" \
         FAIL_AFTER_CURRENT_MOVE="$update_fail_after_current" \
         PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/update-$update_case.out" 2>&1 || update_status=$?
@@ -303,17 +275,14 @@ for update_case in failed missing mismatch missing-expected version-move current
         success)
             [ "$update_status" -eq 0 ] || { cat "$test_root/update-$update_case.out" >&2; exit 1; }
             grep -F 'If tb is not recognized, add it to PATH:' "$test_root/update-$update_case.out" >/dev/null
-            [ -f "$test_root/update-$update_case-reader.log" ] || { printf 'Update bypassed staged reader validation.\n' >&2; exit 1; }
-            [ "$(cat "$update_data/current.txt")" = 0.1.5 ] || { printf 'Update did not switch current version.\n' >&2; exit 1; }
-            [ -f "$update_data/versions/0.1.5/libexec/tb-markdown-reader" ] || exit 1
-            diff -r "$update_home.before/.local/share/my-toolbox/versions/0.1.4" "$update_data/versions/0.1.4"
+            [ "$(cat "$update_data/current.txt")" = 3.0.5 ] || { printf 'Update did not switch current version.\n' >&2; exit 1; }
+            diff -r "$update_home.before/.local/share/my-toolbox/versions/3.0.4" "$update_data/versions/3.0.4"
             cmp "$update_home.before/.local/bin/tb" "$update_home/.local/bin/tb"
             ;;
         same)
             [ "$update_status" -eq 0 ] || { cat "$test_root/update-$update_case.out" >&2; exit 1; }
             grep -F 'If tb is not recognized, add it to PATH:' "$test_root/update-$update_case.out" >/dev/null
             diff -r "$update_home.before" "$update_home"
-            [ ! -e "$test_root/update-$update_case-reader.log" ] || exit 1
             ;;
         *)
             if [ "$update_status" -eq 0 ] || ! grep -F "install ERROR] Stage $update_failure_stage/7:" "$test_root/update-$update_case.out" >/dev/null; then
@@ -330,7 +299,7 @@ for update_case in failed missing mismatch missing-expected version-move current
     fi
 done
 
-python3 - "$test_root" "$repository_root" "$reader_home" <<'PY'
+python3 - "$test_root" "$repository_root" "$installed_home" <<'PY'
 import os
 from pathlib import Path
 import shutil
@@ -346,34 +315,34 @@ for scenario in ("concurrent", "crashed", "foreign"):
         path = case_home / profile
         path.write_text(path.read_text().replace(str(installed_home), str(case_home)))
     data = case_home / ".local/share/my-toolbox"
-    (data / "versions/0.1.5").rename(data / "versions/0.1.4")
-    (data / "versions/0.1.4/version.txt").write_text("0.1.4\n")
-    (data / "current.txt").write_text("0.1.4\n")
+    (data / "versions/3.0.5").rename(data / "versions/3.0.4")
+    (data / "versions/3.0.4/version.txt").write_text("3.0.4\n")
+    (data / "current.txt").write_text("3.0.4\n")
     environment = dict(os.environ, HOME=str(case_home), ZDOTDIR=str(case_home),
                        TMPDIR=str(case_home), TOOLBOX_UPDATE="1",
-                       TOOLBOX_EXPECTED_VERSION="0.1.5", FIXTURE_DOWNLOADS=str(test_root / "downloads"),
+                       TOOLBOX_EXPECTED_VERSION="3.0.5", FIXTURE_DOWNLOADS=str(test_root / "downloads"),
                        PATH=str(test_root / "bin") + ":/usr/bin:/bin")
     command = ["/bin/sh", str(repository / "install.sh")]
     if scenario == "foreign":
         result = subprocess.run(command, env=dict(environment, FOREIGN_VERSION_MOVE="1"), capture_output=True, timeout=20)
         assert result.returncode != 0, "Colliding publication unexpectedly succeeded"
-        assert (data / "versions/0.1.5/tb").is_file(), "Rollback deleted another transaction's active binary"
+        assert (data / "versions/3.0.5/tb").is_file(), "Rollback deleted another transaction's active binary"
     else:
         ready = test_root / (scenario + ".ready")
         release = test_root / (scenario + ".release")
         with (test_root / (scenario + ".out")).open("wb") as output:
-            first = subprocess.Popen(command, env=dict(environment, READER_READY_FILE=str(ready),
-                                                       READER_RELEASE_FILE=str(release)), stdout=output, stderr=output)
+            first = subprocess.Popen(command, env=dict(environment, PAUSE_READY_FILE=str(ready),
+                                                       PAUSE_RELEASE_FILE=str(release)), stdout=output, stderr=output)
             try:
                 deadline = time.monotonic() + 20
                 while not ready.exists() and first.poll() is None and time.monotonic() < deadline:
                     time.sleep(0.02)
-                assert ready.exists(), "First updater did not reach staged validation"
+                assert ready.exists(), "First updater did not reach version publication"
                 if scenario == "crashed":
                     first.kill()
                     first.wait(timeout=10)
-                second_log = test_root / (scenario + ".second-reader")
-                second = subprocess.run(command, env=dict(environment, READER_CHECK_LOG=str(second_log)),
+                second_log = test_root / (scenario + ".second-move")
+                second = subprocess.run(command, env=dict(environment, MOVE_LOG=str(second_log)),
                                         capture_output=True, timeout=20)
                 if scenario == "concurrent":
                     assert second.returncode != 0 and not second_log.exists(), "Concurrent updater entered the locked transaction"
@@ -387,7 +356,7 @@ for scenario in ("concurrent", "crashed", "foreign"):
                     first.terminate()
                 first.wait(timeout=10)
     current = (data / "current.txt").read_text().strip()
-    assert current == "0.1.5" and (data / "versions" / current / "tb").is_file(), "Current points to a missing binary"
+    assert current == "3.0.5" and (data / "versions" / current / "tb").is_file(), "Current points to a missing binary"
 PY
 
 make_prerequisite_bin() {
@@ -895,12 +864,8 @@ if printf '%s' "$output" | LC_ALL=C grep "$(printf '\033')" >/dev/null; then
     printf 'Redirected installer output contains ANSI escapes.\n' >&2
     exit 1
 fi
-if [ ! -f "$test_root/home/.local/share/my-toolbox/versions/0.1.5/packages/others/create_project_template.py" ]; then
+if [ ! -f "$test_root/home/.local/share/my-toolbox/versions/3.0.5/packages/others/create_project_template.py" ]; then
     printf 'Installer did not install the fixture payload.\n' >&2
-    exit 1
-fi
-if [ ! -d "$test_root/home/.local/share/my-toolbox/versions/0.1.5/packages/search/articles" ]; then
-    printf 'Installer did not install the article library.\n' >&2
     exit 1
 fi
 for completion in _tb tb.bash tb.ps1; do
@@ -978,7 +943,7 @@ if ! grep -F 'install ERROR] Stage 4/7: checksum' "$test_root/failure.out" >/dev
     printf 'Checksum failure did not identify its active stage.\n' >&2
     exit 1
 fi
-if [ -e "$test_root/failure-home/.local/share/my-toolbox/versions/0.1.5" ]; then
+if [ -e "$test_root/failure-home/.local/share/my-toolbox/versions/3.0.5" ]; then
     printf 'Checksum failure created a version directory.\n' >&2
     exit 1
 fi
@@ -1015,7 +980,7 @@ if ! grep -F 'install ERROR] Stage 7/7: activation' "$test_root/activation-failu
     printf 'Activation failure did not identify its active stage.\n' >&2
     exit 1
 fi
-if [ -e "$test_root/activation-failure-home/.local/share/my-toolbox/versions/0.1.5" ] ||
+if [ -e "$test_root/activation-failure-home/.local/share/my-toolbox/versions/3.0.5" ] ||
     [ -e "$test_root/activation-failure-home/.local/bin/tb" ] ||
     [ -e "$test_root/activation-failure-home/.local/share/my-toolbox/current.txt" ] ||
     [ -e "$test_root/activation-failure-home/.local/share/my-toolbox/completions" ]; then
@@ -1048,28 +1013,9 @@ if [ "$(cat "$test_root/malformed-home/.bashrc")" != "unrelated
     printf 'Malformed-marker failure changed the Bash profile.\n' >&2
     exit 1
 fi
-if [ -e "$test_root/malformed-home/.local/share/my-toolbox/versions/0.1.5" ] ||
+if [ -e "$test_root/malformed-home/.local/share/my-toolbox/versions/3.0.5" ] ||
     [ -e "$test_root/malformed-home/.local/bin/tb" ] ||
     [ -e "$test_root/malformed-home/.local/share/my-toolbox/completions" ]; then
     printf 'Malformed-marker failure left a partial installation behind.\n' >&2
-    exit 1
-fi
-
-mkdir -p "$test_root/missing-articles-downloads" "$test_root/missing-articles-home"
-cp -R "$test_root/payload" "$test_root/payload-without-articles"
-rm -rf "$test_root/payload-without-articles/packages/search/articles"
-tar -C "$test_root/payload-without-articles" -czf "$test_root/missing-articles-downloads/toolbox-linux-amd64.tar.gz" .
-(
-    cd "$test_root/missing-articles-downloads"
-    sha256sum toolbox-linux-amd64.tar.gz > toolbox-linux-amd64.tar.gz.sha256
-)
-if HOME="$test_root/missing-articles-home" TMPDIR="$test_root/tmp" FIXTURE_DOWNLOADS="$test_root/missing-articles-downloads" PATH="$test_root/bin:/usr/bin:/bin" sh "$repository_root/install.sh" >"$test_root/missing-articles.out" 2>&1; then
-    printf 'Installer accepted a payload without the article library.\n' >&2
-    exit 1
-fi
-if ! grep -F 'install ERROR] Stage 5/7: extraction/validation' "$test_root/missing-articles.out" >/dev/null ||
-    ! grep -F 'packages/search/articles' "$test_root/missing-articles.out" >/dev/null; then
-    printf 'Missing article library did not fail validation explicitly.\n' >&2
-    cat "$test_root/missing-articles.out" >&2
     exit 1
 fi

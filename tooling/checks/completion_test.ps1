@@ -12,10 +12,10 @@ try {
 if not "%1"=="__complete" exit /b 2
 if not "%2"=="" exit /b 2
 echo help
-echo install-codex
-echo install-gh
+echo install-monitor
+echo install-stress-gpu
 echo list
-echo search
+echo macros
 echo uninstall
 echo update
 echo version
@@ -24,7 +24,7 @@ echo version
         @'
 #!/bin/sh
 if [ "$#" -ne 1 ] || [ "$1" != "__complete" ]; then exit 2; fi
-printf '%s\n' help install-codex install-gh list macros search uninstall update version
+printf '%s\n' help install-monitor install-stress-gpu list macros uninstall update version
 '@ | Set-Content -LiteralPath (Join-Path $BinRoot 'tb') -Encoding ASCII
         & chmod 755 (Join-Path $BinRoot 'tb')
     }
@@ -34,19 +34,19 @@ printf '%s\n' help install-codex install-gh list macros search uninstall update 
 
     $FirstInput = 'tb in'
     $First = [Management.Automation.CommandCompletion]::CompleteInput($FirstInput, $FirstInput.Length, $null).CompletionMatches.CompletionText
-    if ([string]::Join("`n", $First) -cne "install-codex`ninstall-gh") {
+    if ([string]::Join("`n", $First) -cne "install-monitor`ninstall-stress-gpu") {
         throw "PowerShell first-argument completion = $([string]::Join(', ', $First))."
     }
 
-    $LaterInput = 'tb install-codex --'
+    $LaterInput = 'tb install-monitor --'
     $Later = [Management.Automation.CommandCompletion]::CompleteInput($LaterInput, $LaterInput.Length, $null).CompletionMatches.CompletionText
-    $SearchInput = 'tb se'
+    $SearchInput = 'tb ma'
     $Search = [Management.Automation.CommandCompletion]::CompleteInput($SearchInput, $SearchInput.Length, $null).CompletionMatches.CompletionText
-    if ([string]::Join("`n", $Search) -cne 'search') {
-        throw "PowerShell search completion = $([string]::Join(', ', $Search))."
+    if ([string]::Join("`n", $Search) -cne 'macros') {
+        throw "PowerShell completion = $([string]::Join(', ', $Search))."
     }
 
-    $ToolboxCandidates = @('help', 'install-codex', 'install-gh', 'list', 'macros', 'search', 'uninstall', 'update', 'version')
+    $ToolboxCandidates = @('help', 'install-monitor', 'install-stress-gpu', 'list', 'macros', 'uninstall', 'update', 'version')
     if (@($Later | Where-Object { $_ -in $ToolboxCandidates }).Count -ne 0) {
         throw "PowerShell later-argument completion returned toolbox candidates: $([string]::Join(', ', $Later))."
     }
